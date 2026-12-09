@@ -493,7 +493,18 @@
    const skipped=candidates.length-selected.length;
    if(skipped)updateStatus('Skipping '+skipped+' stories without loadable covers.');
    if(state.playing)play();
-   const fps=state.fps,total=DURATION*fps,config={codec:'avc1.420028',width:W,height:H,bitrate:state.bitrate*1000000,framerate:fps,avc:{format:'avc'}};
+   // Freeze the exact stories and completed card artwork for the full timeline.
+   exportStories=selected.slice();
+   invalidateCards();
+   updateStatus('Preparing stable poster textures…');
+   for(let i=0;i<exportStories.length;i++){
+    getCardArtwork(exportStories[i]);
+    if(i%16===15)await new Promise(resolve=>setTimeout(resolve,0));
+   }
+   const fps=state.fps,total=DURATION*fps;
+   const high={codec:'avc1.640028',width:W,height:H,bitrate:state.bitrate*1000000,framerate:fps,avc:{format:'avc'},latencyMode:'quality'};
+   const baseline={...high,codec:'avc1.420028'};
+   const config=(await VideoEncoder.isConfigSupported(high)).supported?high:baseline;
    if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('The browser cannot encode 1080×1350 H.264 with these settings.');
    const target=new Mp4Muxer.ArrayBufferTarget(),muxer=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},fastStart:'in-memory'});
    encoder=new VideoEncoder({output:(chunk,metadata)=>{try{muxer.addVideoChunk(chunk,metadata);}catch(e){encodingError=e;}},error:e=>{encodingError=e;}});
@@ -503,7 +514,7 @@
     if(encodingError)throw encodingError;
     frame(i/fps);
     const vf=new VideoFrame(canvas,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});
-    try{encoder.encode(vf,{keyFrame:i%(fps*2)===0});}finally{vf.close();}
+    try{encoder.encode(vf,{keyFrame:i%fps===0});}finally{vf.close();}
     if(i%15===14||i===total-1){
      await encoder.flush();
      setProgress((i+1)/total);
@@ -521,6 +532,7 @@
   }catch(error){updateStatus('Export failed: '+error.message);}
   finally{
    if(encoder&&encoder.state!=='closed')encoder.close();
+   exportStories=null;
    state.exporting=false;byId('recapExport').disabled=false;setProgress(0);renderAt(state.progress);
   }
  }
