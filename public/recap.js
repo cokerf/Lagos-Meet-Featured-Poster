@@ -69,68 +69,71 @@
  function card(story,x,y,w,h,angle=0,alpha=1,t=0,index=0){
   if(!story||w<14||h<18)return;
   const bg=storyColour(story),fg=ink(bg);
-  const p=clamp(w*.065,4,22),r=clamp(w*.034,2,13);
-  const innerW=w-2*p;
+  // Design on a consistent proportional 4:5 grid instead of stacking variable
+  // text blocks. Every card gets the same reserved space for its elements.
+  const p=w*.065,innerW=w-2*p,r=w*.035;
+  const headerY=h*.055,dividerY=h*.121;
+  const dateY=h*.141,titleTop=h*.190;
+  const titleBottom=h*.335,imageTop=h*.360,imageBottom=h*.768;
+  const excerptTop=h*.797,excerptBottom=h*.937;
   ctx.save();
   ctx.translate(x+w/2,y+h/2);ctx.rotate(angle);ctx.translate(-w/2,-h/2);
   ctx.shadowColor='#0005';ctx.shadowBlur=Math.min(18,w*.08);ctx.shadowOffsetY=Math.min(10,w*.03);
   ctx.fillStyle=bg;roundRect(ctx,0,0,w,h,r);ctx.fill();ctx.shadowColor='transparent';
   ctx.save();roundRect(ctx,0,0,w,h,r);ctx.clip();
   ctx.fillStyle=fg;
-  // Shared optical header grid: identical left/right icon columns keep logo centered.
-  const headerTop=p*1.45,barW=clamp(w*.088,3,19),barH=Math.max(1,w*.009);
-  const iconCentreY=headerTop+barW*.36;
-  ctx.fillRect(p,iconCentreY-barW*.22,barW,barH);
-  ctx.fillRect(p,iconCentreY+barW*.18,barW,barH);
-  const iconCentreX=w-p-barW*.55;
-  ctx.lineWidth=Math.max(1,w*.008);ctx.strokeStyle=fg;ctx.lineCap='round';
-  ctx.beginPath();
-  const searchR=barW*.26;
-  ctx.arc(iconCentreX-barW*.12,iconCentreY-searchR*.10,searchR,0,Math.PI*2);
-  ctx.moveTo(iconCentreX+searchR*.08,iconCentreY+searchR*.60);
-  ctx.lineTo(iconCentreX+searchR*.62,iconCentreY+searchR*1.15);
-  ctx.stroke();
+  // Matched icon boxes on both sides, centred logo.
+  const barW=w*.071,barH=Math.max(.65,w*.0066);
+  ctx.fillRect(p,headerY-barW*.23,barW,barH);
+  ctx.fillRect(p,headerY+barW*.23,barW,barH);
+  const searchX=w-p-barW*.5,searchR=barW*.26;
+  ctx.beginPath();ctx.lineWidth=Math.max(.7,w*.0066);ctx.strokeStyle=fg;ctx.lineCap='round';
+  ctx.arc(searchX-searchR*.24,headerY-searchR*.18,searchR,0,Math.PI*2);
+  ctx.moveTo(searchX+searchR*.25,headerY+searchR*.35);
+  ctx.lineTo(searchX+searchR*.90,headerY+searchR*1.05);ctx.stroke();
   if(state.logo){
    const lw=state.logo.naturalWidth||state.logo.width,lh=state.logo.naturalHeight||state.logo.height;
-   const scale=Math.min((w*.35)/lw,(w*.05)/lh);
+   const scale=Math.min((w*.36)/lw,(h*.034)/lh);
    const logoW=lw*scale,logoH=lh*scale;
    ctx.save();if(fg==='#fffaf1')ctx.filter='invert(1)';
-   ctx.drawImage(state.logo,(w-logoW)/2,iconCentreY-logoH/2,logoW,logoH);ctx.restore();
+   ctx.drawImage(state.logo,(w-logoW)/2,headerY-logoH/2,logoW,logoH);ctx.restore();
   }else{
-   ctx.font='800 '+clamp(w*.046,6,15)+'px Inter,Arial,sans-serif';
-   ctx.textAlign='center';ctx.textBaseline='middle';
-   ctx.fillText('LAGOS MEET',w/2,iconCentreY,w*.43);
+   ctx.font='700 '+(w*.041)+'px Inter,Arial,sans-serif';ctx.textBaseline='middle';ctx.textAlign='center';
+   ctx.fillText('LAGOS MEET',w/2,headerY,w*.38);
   }
-  const ruleY=headerTop+barW*.95;
-  ctx.globalAlpha=.22;ctx.fillRect(p,ruleY,innerW,Math.max(.7,w*.003));ctx.globalAlpha=1;
-  // Title and cover use the same central alignment as the original featured poster.
-  const dateSize=clamp(w*.043,5,15),dateY=ruleY+clamp(w*.026,3,9);
+  ctx.globalAlpha=.18;ctx.fillRect(p,dividerY,innerW,Math.max(.5,w*.002));ctx.globalAlpha=1;
   const date=new Date(story.date.length===10?story.date+'T12:00:00+01:00':story.date);
   const dateString=Number.isNaN(date.getTime())?'':new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'Africa/Lagos'}).format(date);
-  ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='top';
+  ctx.fillStyle=fg;ctx.textBaseline='top';ctx.textAlign='center';
+  const dateSize=w*.037;
   ctx.font=dateSize+'px Editorial,Georgia,serif';
   ctx.fillText(dateString,w/2,dateY,innerW);
-  const titleSize=clamp(w*.062,6,22),lineHeight=titleSize*1.12,titleY=dateY+dateSize*1.25;
+  // Fit the headline within its own zone, never letting it crowd the image.
+  const titleHeight=titleBottom-titleTop;
+  let titleSize=w*.055,titleRows=[];
+  for(let attempt=0;attempt<18;attempt++){
+   ctx.font=titleSize+'px Editorial,Georgia,serif';
+   titleRows=lines(ctx,story.title,innerW,3);
+   const words=String(story.title||'').trim().split(/\\s+/).filter(Boolean).length;
+   const visible=titleRows.join(' ').replace(/…/g,'').split(/\\s+/).filter(Boolean).length;
+   if(titleRows.length*titleSize*1.15<=titleHeight&&visible>=Math.min(words,5))break;
+   titleSize*=.94;
+  }
+  const titleLine=titleSize*1.15;
+  const startY=titleTop+(titleHeight-titleRows.length*titleLine)/2;
   ctx.font=titleSize+'px Editorial,Georgia,serif';
-  const titleLines=lines(ctx,story.title,innerW,Math.max(1,Math.min(3,Math.floor(h*.24/lineHeight))));
-  titleLines.forEach((line,i)=>ctx.fillText(line,w/2,titleY+i*lineHeight,innerW));
-  const imageY=titleY+titleLines.length*lineHeight+clamp(w*.022,3,8);
-  // Reserve a real text block below the image; never start text at the bottom edge.
-  const footer=clamp(h*.20,19,82),bottomPadding=clamp(w*.055,4,16);
-  const imageBottom=Math.max(imageY+5,h-footer-bottomPadding);
-  const imageH=Math.max(5,imageBottom-imageY);
-  roundedImage(ctx,state.assets.get(story.id),p,imageY,innerW,imageH,clamp(w*.018,1,6),1.008+Math.sin(t*.46+index)*.006);
-  const textTop=imageBottom+clamp(w*.025,3,10);
-  const textBottom=h-bottomPadding;
+  titleRows.forEach((line,i)=>ctx.fillText(line,w/2,startY+i*titleLine,innerW));
+  const imageH=imageBottom-imageTop;
+  roundedImage(ctx,state.assets.get(story.id),p,imageTop,innerW,imageH,w*.022,1.006+Math.sin(t*.46+index)*.006);
+  // One inset-free, image-width text column. The clip keeps the footer intact.
   const excerpt=story.excerpt||'';
-  const available=Math.max(0,textBottom-textTop);
-  if(available>5&&excerpt){
-   const bodySize=Math.min(clamp(w*.040,5.5,13),available/2.3);
-   const bodyLine=bodySize*1.23;
-   const maxLines=Math.max(1,Math.floor(available/bodyLine));
-   ctx.save();ctx.beginPath();ctx.rect(p,textTop,innerW,available);ctx.clip();
-   ctx.fillStyle=fg;ctx.globalAlpha=.9;ctx.textAlign='left';
-   drawLines(ctx,excerpt,p,textTop,innerW,bodySize+'px Editorial,Georgia,serif',bodyLine,maxLines,fg);
+  if(excerpt){
+   const available=excerptBottom-excerptTop;
+   const bodySize=w*.036,lineHeight=bodySize*1.24;
+   const maxLines=Math.max(1,Math.floor(available/lineHeight));
+   ctx.save();ctx.beginPath();ctx.rect(p,excerptTop,innerW,available);ctx.clip();
+   ctx.globalAlpha=.88;ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle=fg;
+   drawLines(ctx,excerpt,p,excerptTop,innerW,bodySize+'px Editorial,Georgia,serif',lineHeight,maxLines,fg);
    ctx.restore();
   }
   ctx.restore();ctx.restore();
