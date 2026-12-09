@@ -267,58 +267,104 @@
   ctx.restore();
  }
  function renderAt(t){state.progress=clamp(t,0,DURATION);frame(state.progress);byId('recapScrub').value=state.progress;byId('recapClock').textContent=state.progress.toFixed(1)+' / 40.0s';}
- async function fetchStories(){
-  updateStatus('Fetching published 2026 stories…');
-  let cursor='',all=[];
-  do{
-   const url='/.netlify/functions/articles?year=2026'+(cursor?'&cursor='+encodeURIComponent(cursor):'');
-   const res=await fetch(url,{cache:'no-store'});const data=await res.json();
-   if(!res.ok)throw Error(data.error||'Unable to fetch 2026 stories');
-   all.push(...data.articles);cursor=data.nextCursor||'';
-  }while(cursor);
-  state.stories=all.filter(a=>a.date.startsWith('2026')).sort((a,b)=>a.date.localeCompare(b.date));
-  if(!state.stories.length)throw Error('No published stories dated 2026 were returned.');
-  updateStatus(state.stories.length+' published 2026 stories · preparing covers and excerpts');
-  await preload();
-  renderAt(0);
+ async function fetchStories(scope='2026'){
+  if(state.dataLoading)return state.dataLoading;
+  state.dataScope=scope;
+  state.dataLoading=(async()=>{
+   byId('recapExport').disabled=true;
+   updateStatus(scope==='all'?'Loading the full published archive…':'Loading published 2026 stories…');
+   let cursor='',all=[];
+   do{
+    const url='/.netlify/functions/articles'+(scope==='2026'?'?year=2026':'?archive=1')+(cursor?(scope==='2026'?'&':'&')+'cursor='+encodeURIComponent(cursor):'');
+    const res=await fetch(url,{cache:'no-store'});
+    if(!res.ok)throw Error('Story feed returned '+res.status);
+    const data=await res.json();if(data.error)throw Error(data.error);
+    all.push(...(data.articles||[]));
+    cursor=data.nextCursor||'';
+   }while(cursor);
+   state.stories=all.filter(a=>scope==='all'||a.date.startsWith('2026')).sort((a,b)=>a.date.localeCompare(b.date));
+   if(!state.stories.length)throw Error('No eligible published stories found.');
+   yearPosterCache=null;yearPosterKey='';
+   renderAt(state.progress);
+   await preload();
+  })();
+  try{await state.dataLoading;}
+  finally{state.dataLoading=null;byId('recapExport').disabled=false;}
  }
+ const timeout=(ms)=>AbortSignal.timeout(ms);
  async function prepareAsset(story){
-  try{
-   const response=await fetch(story.image,{cache:'no-store'});
-   if(!response.ok)throw Error('Cover unavailable');
-   const blob=await response.blob();
-   if(blob.type.startsWith('video/')){
-    const url=URL.createObjectURL(blob),video=document.createElement('video');
-    video.muted=true;video.playsInline=true;video.preload='auto';
+  if(state.assets.has(story.id))return;
+  const work=(async()=>{
+   let error=null;
+   for(let attempt=0;attempt<3;attempt++){
     try{
-     await new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(Error('Video decode failed'));video.src=url;video.load();});
-     const c=document.createElement('canvas');const factor=Math.min(1,900/Math.max(video.videoWidth,video.videoHeight));c.width=Math.max(1,Math.round(video.videoWidth*factor));c.height=Math.max(1,Math.round(video.videoHeight*factor));
-     c.getContext('2d').drawImage(video,0,0,c.width,c.height);state.assets.set(story.id,c);state.colours.set(story.id,colourFromCover(c)||paperColour());
-    }finally{video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
-   }else if(blob.type.startsWith('image/')){
-    const bitmap=await createImageBitmap(blob);const factor=Math.min(1,900/Math.max(bitmap.width,bitmap.height));const scaled=document.createElement('canvas');scaled.width=Math.max(1,Math.round(bitmap.width*factor));scaled.height=Math.max(1,Math.round(bitmap.height*factor));scaled.getContext('2d').drawImage(bitmap,0,0,scaled.width,scaled.height);bitmap.close();state.assets.set(story.id,scaled);state.colours.set(story.id,colourFromCover(scaled)||paperColour());
+     const response=await fetch(story.image,{cache:'no-store',signal:timeout(24000)});
+     if(!response.ok)throw Error('Cover HTTP '+response.status);
+     const mime=(response.headers.get('content-type')||'').split(';')[0];
+     const blob=await response.blob();
+     if(mime.startsWith('video/')||blob.type.startsWith('video/')){
+      const url=URL.createObjectURL(blob),video=document.createElement('video');
+      video.muted=true;video.playsInline=true;video.preload='auto';
+      try{
+       await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error('Video decoding timed out')),12000);
+        video.onloadeddata=()=>{clearTimeout(timer);resolve();};
+        video.onerror=()=>{clearTimeout(timer);reject(Error('Video cover could not decode'));};
+        video.src=url;video.load();
+       });
+       const factor=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+       const c=document.createElement('canvas');c.width=Math.max(1,Math.round(video.videoWidth*factor));c.height=Math.max(1,Math.round(video.videoHeight*factor));
+       c.getContext('2d').drawImage(video,0,0,c.width,c.height);
+       state.assets.set(story.id,c);state.colours.set(story.id,colourFromCover(c)||paperColour());
+      }finally{video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
+     }else if(mime.startsWith('image/')||blob.type.startsWith('image/')){
+      const bitmap=await createImageBitmap(blob);
+      const factor=Math.min(1,640/Math.max(bitmap.width,bitmap.height));
+      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bitmap.width*factor));c.height=Math.max(1,Math.round(bitmap.height*factor));
+      c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);bitmap.close();
+      state.assets.set(story.id,c);state.colours.set(story.id,colourFromCover(c)||paperColour());
+     }else throw Error('Unsupported cover format '+mime);
+     yearPosterCache=null;yearPosterKey='';
+     return;
+    }catch(e){error=e;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));}
    }
-  }catch(error){state.assets.set(story.id,null);state.colours.set(story.id,paperColour());}
+   // Do not treat an unsuccessful cover as a permanent success; a later reload can retry.
+   state.assets.set(story.id,null);
+   state.colours.set(story.id,paperColour());
+   story.coverError=error?.message||'Image unavailable';
+  })();
+  state.assetPromises.set(story.id,work);
+  try{await work;}finally{state.assetPromises.delete(story.id);}
  }
  async function fetchExcerpt(story){
   if(story.excerpt)return;
   try{
-   const r=await fetch('/.netlify/functions/excerpt?id='+encodeURIComponent(story.id));
-   if(r.ok)story.excerpt=(await r.json()).excerpt||'';
+   const res=await fetch('/.netlify/functions/excerpt?id='+encodeURIComponent(story.id),{signal:timeout(15000)});
+   if(res.ok)story.excerpt=(await res.json()).excerpt||'';
   }catch{}
  }
  async function preload(){
+  settings();
   const list=ordered().slice(0,state.density);
   let next=0,done=0;
   const worker=async()=>{
    while(next<list.length){
     const item=list[next++];
-    await Promise.all([state.assets.has(item.id)?Promise.resolve():prepareAsset(item),fetchExcerpt(item)]);
-    done++;updateStatus('Prepared '+done+' / '+list.length+' covers and stories');
+    const pending=state.assetPromises.get(item.id);
+    await Promise.all([pending||(state.assets.has(item.id)&&state.assets.get(item.id)?Promise.resolve():prepareAsset(item)),fetchExcerpt(item)]);
+    done++;
+    if(done%4===0||done===list.length){
+     const failed=list.slice(0,next).filter(s=>state.assets.get(s.id)===null).length;
+     updateStatus('Prepared '+done+'/'+list.length+' stories'+(failed?' · '+failed+' unavailable covers':''));
+     renderAt(state.progress);
+     await new Promise(resolve=>setTimeout(resolve,0));
+    }
    }
   };
-  await Promise.all(Array.from({length:Math.min(4,list.length)},worker));
-  updateStatus('Ready · '+state.stories.length+' stories from 2026');
+  await Promise.all(Array.from({length:Math.min(6,list.length)},worker));
+  const failed=list.filter(s=>!state.assets.get(s.id)).length;
+  updateStatus('Ready · '+state.stories.length+' stories'+(failed?' · '+failed+' missing covers (retry by reopening)':''));
+  yearPosterCache=null;yearPosterKey='';renderAt(state.progress);
  }
  function play(){
   if(state.playing){state.playing=false;cancelAnimationFrame(state.raf);byId('recapPlay').textContent='Play';return;}
@@ -334,9 +380,13 @@
   if(state.exporting)return;
   if(!window.VideoEncoder||!window.VideoFrame||!window.Mp4Muxer){updateStatus('Use current Chrome or Edge: WebCodecs and MP4 muxer are required.');return;}
   const selected=ordered().slice(0,state.density);
-  if(!selected.length){updateStatus('Load 2026 stories first.');return;}
-  const missing=selected.filter(s=>!state.assets.has(s.id));
-  if(missing.length){updateStatus('Preparing remaining covers…');await preload();}
+  if(!selected.length){updateStatus('Load stories first.');return;}
+  if(state.dataLoading)await state.dataLoading;
+  const missing=selected.filter(story=>!state.assets.get(story.id));
+  if(missing.length){updateStatus('Retrying '+missing.length+' covers before export…');await preload();}
+  await document.fonts.ready;
+  const failed=selected.filter(story=>!state.assets.get(story.id));
+  if(failed.length){updateStatus(failed.length+' covers still unavailable; export includes labelled placeholders for those stories.');}
   if(state.playing)play();
   state.exporting=true;byId('recapExport').disabled=true;
   let encoder=null,encodingError=null;
@@ -390,8 +440,21 @@
  byId('recapPlay').addEventListener('click',play);
  byId('recapExport').addEventListener('click',exportVideo);
  byId('recapScrub').addEventListener('input',e=>{if(state.playing)play();renderAt(Number(e.target.value));});
- for(const id of ['recapLayout','recapMotion','recapOrder','recapPalette','recapFps','recapBitrate','recapGrain']){
+ for(const id of ['recapMotion','recapOrder','recapPalette','recapFps','recapBitrate','recapGrain']){
   byId(id).addEventListener('change',()=>renderAt(state.progress));
+ }
+ byId('recapLayout').addEventListener('change',async()=>{
+  const archive=byId('recapLayout').value==='archive';
+  const scope=archive?'all':'2026';
+  if(scope!==state.dataScope){
+   try{await fetchStories(scope);}catch(e){updateStatus(e.message);}
+  }else renderAt(state.progress);
+ });
+ for(const [id,output] of [['recapDensity','recapDensityValue'],['recapSize','recapSizeValue'],['recapSpacing','recapSpacingValue']]){
+  byId(id).addEventListener('input',()=>{
+   byId(output).textContent=byId(id).value+'%';
+   yearPosterCache=null;renderAt(state.progress);
+  });
  }
  byId('recapCount').addEventListener('change',async()=>{
   settings();await preload();renderAt(state.progress);
