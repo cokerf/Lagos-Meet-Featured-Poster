@@ -13,14 +13,14 @@
 <dialog id="articleDialog"><div class="dialog-head"><div><h2>Featured stories</h2><p>Published • date, title and cover set</p></div><button id="closeArticles" aria-label="Close article picker">✕</button></div><div class="search-row"><input id="search" type="search" placeholder="Search article titles…" aria-label="Search articles"><button id="viewToggle" aria-pressed="true" title="Switch between grid and list">List view</button><button id="refresh">Refresh</button></div><p id="loadStatus" role="status"></p><div id="articleList"></div><nav id="articlePages" aria-label="Story pages"><button id="previousPage" aria-label="Previous story page">← Previous</button><span id="pageLabel" role="status"></span><button id="nextPage" aria-label="Next story page">Next →</button></nav></dialog>
 
 <section id="recapStudio" aria-label="2026 recap studio" hidden>
- <div class="recap-top"><div><small>LAGOS MEET / MOTION EDITOR</small><h2>2026 in creative work</h2></div><button id="closeRecap" type="button" aria-label="Close recap studio">Close ×</button></div>
+ <div class="recap-top"><div><h2>Recap studio</h2></div><button id="closeRecap" type="button" aria-label="Close recap studio">Close ×</button></div>
  <div class="recap-workspace">
   <div class="recap-stage">
    <canvas id="recapCanvas" width="1080" height="1350" role="img" aria-label="Animated year-in-review collage preview"></canvas>
    <div class="recap-scrub"><button type="button" id="recapPlay">Play</button><input type="range" id="recapScrub" min="0" max="40" step=".033333" value="0" aria-label="Scrub recap video"><output id="recapClock">0.0 / 40.0s</output></div>
   </div>
   <aside class="recap-settings">
-   <p>Build a 40-second motion collage from published Lagos Meet stories in 2026. Card content includes each creator, title, cover and available body excerpt.</p>
+   
    <label>Layout preset<select id="recapLayout"><option value="mosaic">Mosaic → 2026</option><option value="year">Stories form 2026</option><option value="scatter">Editorial scatter</option><option value="grid">Modular collage</option><option value="timeline">Chronological ribbon</option></select></label>
    <label>Motion<select id="recapMotion"><option value="fluid">Fluid</option><option value="gentle">Gentle drift</option><option value="dramatic">Expressive</option></select></label>
    <label>Story ordering<select id="recapOrder"><option value="chronological">January → December</option><option value="newest">Newest first</option><option value="shuffle">Deterministic shuffle</option></select></label>
@@ -28,7 +28,7 @@
    <label>Story count<select id="recapCount"><option value="12">12</option><option value="24" selected>24</option><option value="36">36</option><option value="60">60</option><option value="100">100</option><option value="9999">All 2026 stories</option></select></label>
    <div class="recap-duo"><label>Frame rate<select id="recapFps"><option value="24">24 fps</option><option value="30" selected>30 fps</option></select></label><label>Bitrate<select id="recapBitrate"><option value="6">6 Mbps</option><option value="8" selected>8 Mbps</option><option value="12">12 Mbps</option></select></label></div>
    <label>Paper grain<select id="recapGrain"><option value="0">Off</option><option value="1">Subtle</option><option value="2.5" selected>Balanced</option><option value="5">Visible</option></select></label>
-   <div class="recap-export"><strong>1080 × 1350 · 4:5 · 40 seconds</strong><button type="button" id="recapExport">Export MP4</button><progress id="recapProgress" value="0" max="1" hidden></progress><p id="recapStatus" role="status" aria-live="polite">Open the studio to load 2026 stories.</p></div>
+   <div class="recap-export"><button type="button" id="recapExport">Export MP4</button><progress id="recapProgress" value="0" max="1" hidden></progress><p id="recapStatus" role="status" aria-live="polite"></p></div>
   </aside>
  </div>
 </section>
