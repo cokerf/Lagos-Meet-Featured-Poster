@@ -28,3 +28,33 @@ test('API screens rows, passes cursor and never returns private properties or si
  try{const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?cursor=next'));const data=await response.json();assert.equal(data.articles.length,1);assert.equal(data.nextCursor,'more');assert.equal(data.articles[0].creator,'Success Aroyameh');assert.deepEqual(Object.keys(data.articles[0]),['id','title','creator','date','image']);assert.ok(!JSON.stringify(data).includes('private@example.com'));assert.ok(!JSON.stringify(data).includes('amazonaws'));}
  finally{globalThis.fetch=original;delete process.env.NOTION_TOKEN;delete process.env.NOTION_DATA_SOURCE_ID;}
 });
+
+test('recap 2026 query is constrained to the calendar year and includes excerpt metadata',async()=>{
+ const original=globalThis.fetch;
+ const previousToken=process.env.NOTION_TOKEN,previousSource=process.env.NOTION_DATA_SOURCE_ID;
+ process.env.NOTION_TOKEN='test';process.env.NOTION_DATA_SOURCE_ID='source';
+ const p=page();p.properties.Excerpt={rich_text:[{plain_text:'The artist explores a new visual language.'}]};
+ globalThis.fetch=async(url,options)=>{
+  const body=JSON.parse(options.body);
+  assert.deepEqual(body.filter,{and:[
+   {property:'Date of Publication',date:{on_or_after:'2026-01-01'}},
+   {property:'Date of Publication',date:{on_or_before:'2026-12-31'}}
+  ]});
+  return Response.json({results:[p],has_more:false,next_cursor:null});
+ };
+ try{
+  const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?year=2026'));
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.articles[0].excerpt,'The artist explores a new visual language.');
+  assert.equal(data.articles[0].date,'2026-10-15');
+ }finally{
+  globalThis.fetch=original;
+  if(previousToken===undefined)delete process.env.NOTION_TOKEN;else process.env.NOTION_TOKEN=previousToken;
+  if(previousSource===undefined)delete process.env.NOTION_DATA_SOURCE_ID;else process.env.NOTION_DATA_SOURCE_ID=previousSource;
+ }
+});
+test('recap rejects invalid calendar years',async()=>{
+ const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?year=2026oops'));
+ assert.equal(response.status,400);
+});
