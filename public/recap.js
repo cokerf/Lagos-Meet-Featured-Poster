@@ -4,6 +4,7 @@
  const byId=id=>document.getElementById(id);
  const canvas=byId('recapCanvas'),ctx=canvas.getContext('2d',{alpha:false});
  const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:8,grain:0.025,progress:0,densityPct:50,sizePct:100,spacingPct:100,assetPromises:new Map(),dataScope:'2026',dataLoading:null,playing:false,exporting:false,raf:0,last:0,seed:2026};
+ const slotMemo=new Map();
  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  const mod=(n,m)=>(n%m+m)%m;
@@ -159,8 +160,14 @@
  function slot(i,count,mode,cycle){
   const cols=mode==='timeline'?2:Math.max(2,Math.ceil(Math.sqrt(count*.80)));
   const rows=Math.ceil(count/cols);
-  const key=j=>hash((j+1)*131+cycle*907);
-  const order=Array.from({length:count},(_,j)=>j).sort((a,b)=>key(a)-key(b));
+  const memoKey=count+':'+cycle;
+  let order=slotMemo.get(memoKey);
+  if(!order){
+   const key=j=>hash((j+1)*131+cycle*907);
+   order=Array.from({length:count},(_,j)=>j).sort((a,b)=>key(a)-key(b));
+   slotMemo.set(memoKey,order);
+   if(slotMemo.size>32)slotMemo.delete(slotMemo.keys().next().value);
+  }
   const cell=order.indexOf(i),col=cell%cols,row=Math.floor(cell/cols);
   const sceneW=W-145,sceneH=H-290;
   const baseW=Math.min(sceneW/cols,sceneH/rows/1.25);
@@ -168,8 +175,10 @@
   const spacing=state.spacingPct/100;
   const strideX=sceneW/cols*spacing,strideY=sceneH/rows*spacing;
   const clusterWidth=(cols-1)*strideX+width,clusterHeight=(rows-1)*strideY+height;
-  const x=(W-clusterWidth)/2+col*strideX,y=(H-clusterHeight)/2+row*strideY;
-  return {x,y,w:width,h:height,angle:mode==='scatter'||mode==='archive'?(hash(i*61+cycle*17)-.5)*.12:0};
+  return {x:(W-clusterWidth)/2+col*strideX,
+          y:(H-clusterHeight)/2+row*strideY,
+          w:width,h:height,
+          angle:mode==='scatter'||mode==='archive'?(hash(i*61+cycle*17)-.5)*.12:0};
  }
  function shufflePlacement(i,count,t,mode){
   const period=state.motion==='gentle'?9:state.motion==='dramatic'?4.5:6;
@@ -386,7 +395,7 @@
   if(missing.length){updateStatus('Retrying '+missing.length+' covers before export…');await preload();}
   await document.fonts.ready;
   const failed=selected.filter(story=>!state.assets.get(story.id));
-  if(failed.length){updateStatus(failed.length+' covers still unavailable; export includes labelled placeholders for those stories.');}
+  if(failed.length){updateStatus(failed.length+' covers could not load; export stopped to avoid blank poster images.');return;}
   if(state.playing)play();
   state.exporting=true;byId('recapExport').disabled=true;
   let encoder=null,encodingError=null;
