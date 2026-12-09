@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eligible, text, dayInLagos} from '../lib/notion.mjs';
+import {eligible, text, dayInLagos, propertyDescription} from '../lib/notion.mjs';
 import articlesHandler from '../netlify/functions/articles.mjs';
 const page = () => ({id:'12345678-1234-1234-1234-123456789012',properties:{
  "Creator's Name":{title:[{plain_text:'Success Aroyameh'}]},
@@ -57,4 +57,28 @@ test('recap 2026 query is constrained to the calendar year and includes excerpt 
 test('recap rejects invalid calendar years',async()=>{
  const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?year=2026oops'));
  assert.equal(response.status,400);
+});
+
+test('recap descriptions resolve both historical and current Notion property labels',()=>{
+ const properties={
+  'Story Description':{rich_text:[{plain_text:'  A carefully documented creative process.  '}]}
+ };
+ assert.equal(propertyDescription(properties),'A carefully documented creative process.');
+ assert.equal(propertyDescription({'Description of Story':{rich_text:[{plain_text:'Another description.'}]}}),'Another description.');
+ assert.equal(propertyDescription({'Article Body':{rich_text:[{plain_text:'A long feature on design.'}]}}),'A long feature on design.');
+ assert.equal(propertyDescription({'Creator Email':{rich_text:[{plain_text:'private@example.com'}]}}),'');
+});
+test('recap article feed uses the story description property when Excerpt is missing',async()=>{
+ const original=globalThis.fetch,prevToken=process.env.NOTION_TOKEN,prevSource=process.env.NOTION_DATA_SOURCE_ID;
+ process.env.NOTION_TOKEN='test';process.env.NOTION_DATA_SOURCE_ID='source';
+ const p=page();p.properties['Story Description']={rich_text:[{plain_text:'Story description available on Notion.'}]};
+ globalThis.fetch=async()=>Response.json({results:[p],has_more:false,next_cursor:null});
+ try{
+  const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?year=2026'));
+  assert.equal((await response.json()).articles[0].excerpt,'Story description available on Notion.');
+ }finally{
+  globalThis.fetch=original;
+  if(prevToken===undefined)delete process.env.NOTION_TOKEN;else process.env.NOTION_TOKEN=prevToken;
+  if(prevSource===undefined)delete process.env.NOTION_DATA_SOURCE_ID;else process.env.NOTION_DATA_SOURCE_ID=prevSource;
+ }
 });
