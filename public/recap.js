@@ -202,6 +202,30 @@
   });
  }
 
+
+ // The archive is one continuous field: every selected story keeps its identity
+ // and scrolls through the 40-second film without swapping or fading.
+ function archiveCards(t){
+  const list=ordered().slice(0,state.density);if(!list.length)return;
+  const cols=Math.max(2,Math.ceil(2+state.densityPct/17));
+  const areaWidth=W-140,baseWidth=areaWidth/cols;
+  const cardWidth=baseWidth*state.sizePct/100;
+  const cardHeight=cardWidth*1.25;
+  const gapX=baseWidth*state.spacingPct/100,gapY=cardHeight*.28*state.spacingPct/100;
+  const stepY=cardHeight+gapY;
+  const rows=Math.ceil(list.length/cols);
+  const totalHeight=rows*stepY;
+  const camera=clamp(t/DURATION,0,1)*Math.max(0,totalHeight-(H-260));
+  const left=(W-(cols-1)*gapX-cardWidth)/2;
+  list.forEach((story,i)=>{
+   const col=i%cols,row=Math.floor(i/cols),x=left+col*gapX;
+   const y=130+row*stepY-camera;
+   if(y+cardHeight<0||y>H)return;
+   const pulse=1+.10*Math.pow(Math.sin(Math.PI*(t/7+i*.17)),2);
+   const w=cardWidth*pulse,h=cardHeight*pulse;
+   card(story,x-(w-cardWidth)/2,y-(h-cardHeight)/2,w,h,0,1,t,i);
+  });
+ }
  // Dense occupancy tiles reveal complete numerals, not only 48 sparsely-placed cards.
  let yearPointsCache=null,yearPosterCache=null,yearPosterKey='';
  function yearPoints(){
@@ -267,6 +291,7 @@
   settings();ctx.save();const {fg}=backdrop();
   if(state.stories.length){
    if(state.layout==='year'||state.layout==='mosaic')yearMosaic(t);
+   else if(state.layout==='archive')archiveCards(t);
    else sceneCards(t,state.layout);
   }
   if(state.grain>0){
