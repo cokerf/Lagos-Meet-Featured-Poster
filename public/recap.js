@@ -388,18 +388,19 @@
  async function exportVideo(){
   if(state.exporting)return;
   if(!window.VideoEncoder||!window.VideoFrame||!window.Mp4Muxer){updateStatus('Use current Chrome or Edge: WebCodecs and MP4 muxer are required.');return;}
-  const selected=ordered().slice(0,state.density);
-  if(!selected.length){updateStatus('Load stories first.');return;}
-  if(state.dataLoading)await state.dataLoading;
-  const missing=selected.filter(story=>!state.assets.get(story.id));
-  if(missing.length){updateStatus('Retrying '+missing.length+' covers before export…');await preload();}
-  await document.fonts.ready;
-  const failed=selected.filter(story=>!state.assets.get(story.id));
-  if(failed.length){updateStatus(failed.length+' covers could not load; export stopped to avoid blank poster images.');return;}
-  if(state.playing)play();
   state.exporting=true;byId('recapExport').disabled=true;
   let encoder=null,encodingError=null;
   try{
+   if(state.dataLoading)await state.dataLoading;
+   settings();
+   const selected=ordered().slice(0,state.density);
+   if(!selected.length)throw Error('Load stories first.');
+   const missing=selected.filter(story=>!state.assets.get(story.id));
+   if(missing.length){updateStatus('Retrying '+missing.length+' covers before export…');await preload();}
+   await document.fonts.ready;
+   const failed=selected.filter(story=>!state.assets.get(story.id));
+   if(failed.length)throw Error(failed.length+' covers remain unavailable. Reopen studio to retry before export.');
+   if(state.playing)play();
    const fps=state.fps,total=DURATION*fps,config={codec:'avc1.420028',width:W,height:H,bitrate:state.bitrate*1000000,framerate:fps,avc:{format:'avc'}};
    if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('The browser cannot encode 1080×1350 H.264 with these settings.');
    const target=new Mp4Muxer.ArrayBufferTarget(),muxer=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},fastStart:'in-memory'});
@@ -422,7 +423,7 @@
    if(encodingError)throw encodingError;
    muxer.finalize();
    const url=URL.createObjectURL(new Blob([target.buffer],{type:'video/mp4'}));
-   const link=document.createElement('a');link.href=url;link.download='Lagos-Meet-2026-Recap-'+state.layout+'.mp4';link.click();
+   const link=document.createElement('a');link.href=url;link.download='Lagos-Meet-'+(state.dataScope==='all'?'Archive':'2026')+'-Recap-'+state.layout+'.mp4';link.click();
    setTimeout(()=>URL.revokeObjectURL(url),30000);
    updateStatus('Export complete · 1080×1350 · 40s MP4');
   }catch(error){updateStatus('Export failed: '+error.message);}
