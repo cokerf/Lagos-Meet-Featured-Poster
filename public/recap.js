@@ -131,7 +131,7 @@
   const imageH=imageBottom-imageTop;
   roundedImage(ctx,state.assets.get(story.id),p,imageTop,innerW,imageH,w*.022,1.006+Math.sin(t*.46+index)*.006);
   // One inset-free, image-width text column. The clip keeps the footer intact.
-  const excerpt=story.excerpt?.trim()||'Discover the creative work and the story behind it on Lagos Meet.';
+  const excerpt=story.excerpt?.trim()||'Read the full story on Lagos Meet.';
   if(excerpt){
    const available=excerptBottom-excerptTop;
    const bodySize=w*.036,lineHeight=bodySize*1.24;
