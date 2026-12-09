@@ -123,14 +123,16 @@
  // Each card keeps its own story and stays opaque. The canvas positions shuffle
  // by smoothly interpolating between deterministic slot permutations.
  function slot(i,count,mode,cycle){
-  const order=Array.from({length:count},(_,j)=>j).sort((a,b)=>hash(a*137+cycle*257)-hash(b*137+cycle*257));
-  const index=order[i],rows=mode==='timeline'?3:mode==='grid'?4:4,cols=mode==='timeline'?2:mode==='grid'?4:4;
-  const row=Math.floor(index/cols),col=index%cols;
-  const w=mode==='timeline'?395:mode==='grid'?222:255;
-  const h=mode==='timeline'?515:mode==='grid'?300:355;
-  const strideX=(W-120-w)/(cols-1),strideY=(H-285-h)/(rows-1);
-  const x=60+col*strideX,y=155+row*strideY;
-  return {x,y,w,h,angle:mode==='scatter'?(hash(i*61+cycle*17)-.5)*.20:0};
+  const indices=Array.from({length:count},(_,j)=>j).sort((a,b)=>hash(a*137+cycle*257)-hash(b*137+cycle*257));
+  const index=indices.indexOf(i);
+  const cols=mode==='timeline'?2:count>36?7:count>20?6:count>12?4:count>6?3:2;
+  const rows=Math.ceil(count/cols),row=Math.floor(index/cols),col=index%cols;
+  const areaW=W-130,areaH=H-310,gap=12;
+  const w=Math.min((areaW-(cols-1)*gap)/cols,(areaH-(rows-1)*gap)/rows*.8);
+  const h=w*1.25;
+  const x=65+col*(areaW-w)/Math.max(1,cols-1);
+  const y=155+row*(areaH-h)/Math.max(1,rows-1);
+  return {x,y,w,h,angle:mode==='scatter'?(hash(i*61+cycle*17)-.5)*.15:0};
  }
  function shufflePlacement(i,count,t,mode){
   const period=state.motion==='gentle'?9:state.motion==='dramatic'?4.5:6;
@@ -145,7 +147,7 @@
  function sceneCards(t,mode){
   const list=ordered().slice(0,state.density);
   if(!list.length)return;
-  const count=Math.min(list.length,mode==='timeline'?6:16);
+  const count=Math.min(list.length,mode==='timeline'?6:state.density);
   const orderedCards=list.slice(0,count);
   orderedCards.forEach((story,i)=>{
    const p=shufflePlacement(i,count,t,mode);
