@@ -3,7 +3,7 @@
  const W=1080,H=1350,DURATION=40;
  const byId=id=>document.getElementById(id);
  const canvas=byId('recapCanvas'),ctx=canvas.getContext('2d',{alpha:false});
- const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:8,grain:0.025,progress:0,playing:false,exporting:false,raf:0,last:0,seed:2026};
+ const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:8,grain:0.025,progress:0,densityPct:50,sizePct:100,spacingPct:100,assetPromises:new Map(),dataScope:'2026',dataLoading:null,playing:false,exporting:false,raf:0,last:0,seed:2026};
  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
  const mod=(n,m)=>(n%m+m)%m;
@@ -37,7 +37,7 @@
   return state.colours.get(story.id)||paperColour();
  }
  function hash(n){let x=(n+state.seed)|0;x=Math.imul(x^(x>>>16),0x7feb352d);x=Math.imul(x^(x>>>15),0x846ca68b);return ((x^(x>>>16))>>>0)/4294967296;}
- function settings(){state.layout=byId('recapLayout').value;state.motion=byId('recapMotion').value;state.order=byId('recapOrder').value;state.palette=byId('recapPalette').value;state.density=Number(byId('recapCount').value);state.fps=Number(byId('recapFps').value);state.bitrate=Number(byId('recapBitrate').value);state.grain=Number(byId('recapGrain').value)/100;}
+ function settings(){state.layout=byId('recapLayout').value;state.motion=byId('recapMotion').value;state.order=byId('recapOrder').value;state.palette=byId('recapPalette').value;state.density=Number(byId('recapCount').value);state.fps=Number(byId('recapFps').value);state.bitrate=Number(byId('recapBitrate').value);state.grain=Number(byId('recapGrain').value)/100;state.densityPct=Number(byId('recapDensity').value);state.sizePct=Number(byId('recapSize').value);state.spacingPct=Number(byId('recapSpacing').value);}
  function updateStatus(value){byId('recapStatus').textContent=value;}
  function setProgress(value){byId('recapProgress').value=value;byId('recapProgress').hidden=value<=0;}
  function roundRect(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r);}
@@ -152,32 +152,40 @@
  }
  // Each card keeps its own story and stays opaque. The canvas positions shuffle
  // by smoothly interpolating between deterministic slot permutations.
+ function sceneCount(list,mode){
+  const cap=mode==='timeline'?8:mode==='archive'?Math.min(list.length,90):Math.min(list.length,72);
+  return Math.max(1,Math.min(cap,Math.round(6+(state.densityPct/100)*(cap-6))));
+ }
  function slot(i,count,mode,cycle){
-  const indices=Array.from({length:count},(_,j)=>j).sort((a,b)=>hash(a*137+cycle*257)-hash(b*137+cycle*257));
-  const index=indices.indexOf(i);
-  const cols=mode==='timeline'?2:count>36?7:count>20?6:count>12?4:count>6?3:2;
-  const rows=Math.ceil(count/cols),row=Math.floor(index/cols),col=index%cols;
-  const areaW=W-130,areaH=H-310,gap=12;
-  const w=Math.min((areaW-(cols-1)*gap)/cols,(areaH-(rows-1)*gap)/rows*.8);
-  const h=w*1.25;
-  const x=65+col*(areaW-w)/Math.max(1,cols-1);
-  const y=155+row*(areaH-h)/Math.max(1,rows-1);
-  return {x,y,w,h,angle:mode==='scatter'?(hash(i*61+cycle*17)-.5)*.15:0};
+  const cols=mode==='timeline'?2:Math.max(2,Math.ceil(Math.sqrt(count*.80)));
+  const rows=Math.ceil(count/cols);
+  const key=j=>hash((j+1)*131+cycle*907);
+  const order=Array.from({length:count},(_,j)=>j).sort((a,b)=>key(a)-key(b));
+  const cell=order.indexOf(i),col=cell%cols,row=Math.floor(cell/cols);
+  const sceneW=W-145,sceneH=H-290;
+  const baseW=Math.min(sceneW/cols,sceneH/rows/1.25);
+  const width=baseW*(state.sizePct/100),height=width*1.25;
+  const spacing=state.spacingPct/100;
+  const strideX=sceneW/cols*spacing,strideY=sceneH/rows*spacing;
+  const clusterWidth=(cols-1)*strideX+width,clusterHeight=(rows-1)*strideY+height;
+  const x=(W-clusterWidth)/2+col*strideX,y=(H-clusterHeight)/2+row*strideY;
+  return {x,y,w:width,h:height,angle:mode==='scatter'||mode==='archive'?(hash(i*61+cycle*17)-.5)*.12:0};
  }
  function shufflePlacement(i,count,t,mode){
   const period=state.motion==='gentle'?9:state.motion==='dramatic'?4.5:6;
   const cycle=Math.floor(t/period),progress=ease(mod(t,period)/period);
   const from=slot(i,count,mode,cycle),to=slot(i,count,mode,cycle+1);
-  const drift=state.motion==='gentle'?5:state.motion==='dramatic'?17:9;
-  return {x:from.x+(to.x-from.x)*progress+Math.sin(t*.36+i*1.7)*drift,
-          y:from.y+(to.y-from.y)*progress+Math.cos(t*.31+i*.8)*drift,
-          w:from.w,h:from.h,
-          angle:from.angle+(to.angle-from.angle)*progress};
+  const drift=state.motion==='gentle'?3:state.motion==='dramatic'?12:6;
+  const pulse=1+(state.motion==='gentle'?.12:state.motion==='dramatic'?.44:.26)*Math.pow(Math.sin(Math.PI*mod(t/period+i*.13,1)),2);
+  const w=from.w*pulse,h=from.h*pulse;
+  return {x:from.x+(to.x-from.x)*progress+Math.sin(t*.36+i*1.7)*drift-(w-from.w)/2,
+          y:from.y+(to.y-from.y)*progress+Math.cos(t*.31+i*.8)*drift-(h-from.h)/2,
+          w,h,angle:from.angle+(to.angle-from.angle)*progress};
  }
  function sceneCards(t,mode){
   const list=ordered().slice(0,state.density);
   if(!list.length)return;
-  const count=Math.min(list.length,mode==='timeline'?6:state.density);
+  const count=sceneCount(list,mode);
   const orderedCards=list.slice(0,count);
   orderedCards.forEach((story,i)=>{
    const p=shufflePlacement(i,count,t,mode);
@@ -185,38 +193,66 @@
   });
  }
 
- // The 2026 glyph only supplies destination coordinates, never a visible text overlay.
- let mask=null;
- function yearMask(){
-  if(mask)return mask;
-  const m=document.createElement('canvas');m.width=540;m.height=350;
-  const c=m.getContext('2d');c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';
-  c.font='900 235px Inter,Arial,sans-serif';c.fillText('2026',270,175,530);
-  mask=c.getImageData(0,0,540,350).data;return mask;
- }
- function yearSlots(count){
-  const data=yearMask(),points=[];
-  for(let row=0;row<9;row++)for(let col=0;col<24;col++){
-   const x=(col+.5)/24*540,y=(row+.5)/9*350;
-   if(data[(Math.floor(y)*540+Math.floor(x))*4+3]>100)points.push({x,y});
+ // Dense occupancy tiles reveal complete numerals, not only 48 sparsely-placed cards.
+ let yearPointsCache=null,yearPosterCache=null,yearPosterKey='';
+ function yearPoints(){
+  if(yearPointsCache)return yearPointsCache;
+  const m=document.createElement('canvas');m.width=980;m.height=515;
+  const c=m.getContext('2d',{willReadFrequently:true});
+  c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';
+  c.font='900 392px Inter,Arial,sans-serif';c.fillText('2026',490,265,950);
+  const d=c.getImageData(0,0,980,515).data,points=[];
+  const cell=19;
+  for(let y=0;y<515-cell;y+=cell)for(let x=0;x<980-cell;x+=cell){
+   let hit=0;
+   for(let dy=4;dy<cell;dy+=5)for(let dx=4;dx<cell;dx+=5){
+    if(d[((y+dy)*980+x+dx)*4+3]>100)hit++;
+   }
+   if(hit>=3)points.push({x,y});
   }
-  if(!points.length)return [];
-  return Array.from({length:count},(_,i)=>points[Math.min(points.length-1,Math.floor(i*points.length/count))]);
+  yearPointsCache=points;
+  return points;
+ }
+ function yearPoster(list){
+  const ids=list.map(x=>x.id).join('|');
+  if(yearPosterCache&&yearPosterKey===ids)return yearPosterCache;
+  const c=document.createElement('canvas');c.width=980;c.height=515;
+  const t=c.getContext('2d',{alpha:true});
+  const points=yearPoints(),size=19;
+  points.forEach((point,i)=>{
+   const story=list[i%list.length],img=state.assets.get(story.id);
+   const color=storyColour(story);
+   t.fillStyle=color;t.fillRect(point.x,point.y,size-1,size-1);
+   if(img?.width&&img?.height){
+    const aspect=Math.max(size/img.width,size/img.height);
+    t.save();t.beginPath();t.rect(point.x,point.y,size-1,size-1);t.clip();
+    t.drawImage(img,point.x+(size-img.width*aspect)/2,point.y+(size-img.height*aspect)/2,img.width*aspect,img.height*aspect);
+    t.restore();
+   }
+  });
+  yearPosterCache=c;yearPosterKey=ids;
+  return c;
  }
  function yearMosaic(t){
-  const list=ordered().slice(0,state.density);
-  const count=Math.min(list.length,48);if(!count)return;
-  const points=yearSlots(count),mix=ease(clamp((t-20)/14,0,1));
+  const list=ordered().slice(0,state.density);if(!list.length)return;
+  const mix=ease(clamp((t-17)/16,0,1));
+  // Form the year using a complete tile field, with a continuous scale transition.
+  // The source collage is still present until the mosaic fully resolves.
+  const count=sceneCount(list,'grid');
+  const scale=1+(1-mix)*.23;
+  ctx.save();ctx.globalAlpha=1-mix;
   list.slice(0,count).forEach((story,i)=>{
-   const scattered=shufflePlacement(i,count,t,'grid'),point=points[i];
-   const targetX=80+point.x/540*900,targetY=370+point.y/350*575;
-   const targetW=clamp(920/17,48,108),targetH=targetW*1.25;
-   card(story,scattered.x+(targetX-scattered.x)*mix,
-              scattered.y+(targetY-scattered.y)*mix,
-              scattered.w+(targetW-scattered.w)*mix,
-              scattered.h+(targetH-scattered.h)*mix,
-              scattered.angle*(1-mix),1,t,i);
+   const p=shufflePlacement(i,count,t,'grid');
+   card(story,p.x,p.y,p.w*scale,p.h*scale,p.angle,1,t,i);
   });
+  ctx.restore();
+  if(mix>0){
+   const poster=yearPoster(list);
+   ctx.save();ctx.globalAlpha=mix;
+   const shrink=1+(1-mix)*.35,width=980*shrink,height=515*shrink;
+   ctx.drawImage(poster,(W-width)/2,(H-height)/2,width,height);
+   ctx.restore();
+  }
  }
  function frame(t){
   settings();ctx.save();const {fg}=backdrop();
