@@ -37,7 +37,7 @@ export default async request => {
         method:'GET',
         redirect:'manual',
         headers: range && /^bytes=\d*-\d*$/.test(range) ? {Range:range} : {},
-        signal:AbortSignal.timeout(30000)
+        signal:AbortSignal.timeout(90000)
       });
       if ([301,302,303,307,308].includes(media.status)) {
         const location = media.headers.get('location');
@@ -51,7 +51,7 @@ export default async request => {
     if (!isMedia(type)) return json({error:'Cover must be an image or video'},422);
     const headers = new Headers({
       'Content-Type':type,
-      'Cache-Control':'private, no-store',
+      'Cache-Control':'public, max-age=300, stale-while-revalidate=900',
       'X-Content-Type-Options':'nosniff'
     });
     for (const key of ['content-length','content-range','accept-ranges']) {
