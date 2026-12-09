@@ -152,11 +152,11 @@
    ctx.fillStyle=fg;ctx.textAlign='center';ctx.font='500 39px Editorial,Georgia,serif';
    ctx.fillText('Loading the stories of 2026…',W/2,H/2);ctx.textAlign='left';
   }else if(state.layout==='year'){
-   if(t<23)sceneCards(t,'grid');
-   else yearMosaic(t,1);
+   if(t<26)sceneCards(t,'grid',1-ease((t-22)/4));
+   if(t>=22)yearMosaic(t,ease((t-22)/4));
   }else if(state.layout==='mosaic'){
-   if(t<23)sceneCards(t,'scatter');
-   else yearMosaic(t,1);
+   if(t<26)sceneCards(t,'scatter',1-ease((t-22)/4));
+   if(t>=22)yearMosaic(t,ease((t-22)/4));
   }else if(state.layout==='timeline')sceneCards(t,'timeline');
   else if(state.layout==='grid')sceneCards(t,'grid');
   else sceneCards(t,'scatter');
