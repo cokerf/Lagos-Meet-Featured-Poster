@@ -371,11 +371,29 @@
   try{await work;}finally{state.assetPromises.delete(story.id);}
  }
  async function fetchExcerpt(story){
-  if(story.excerpt)return;
-  try{
-   const res=await fetch('/.netlify/functions/excerpt?id='+encodeURIComponent(story.id),{signal:timeout(15000)});
-   if(res.ok)story.excerpt=(await res.json()).excerpt||'';
-  }catch{}
+  if(story.excerpt?.trim())return;
+  if(story.excerptPromise)return story.excerptPromise;
+  story.excerptPromise=(async()=>{
+   let error='';
+   for(let attempt=0;attempt<3;attempt++){
+    try{
+     const res=await fetch('/.netlify/functions/excerpt?id='+encodeURIComponent(story.id),{signal:timeout(24000),cache:'no-store'});
+     if(!res.ok)throw new Error('Excerpt HTTP '+res.status);
+     const data=await res.json();
+     if(typeof data.excerpt!=='string')throw new Error('Invalid excerpt payload');
+     story.excerpt=data.excerpt.replace(/\\s+/g,' ').trim();
+     story.excerptError='';
+     story.excerptSource=data.source||'';
+     return;
+    }catch(e){
+     error=e.message||String(e);
+     if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+    }
+   }
+   story.excerptError=error;
+  })();
+  try{await story.excerptPromise;}
+  finally{story.excerptPromise=null;}
  }
  async function preload(){
   settings();
@@ -397,7 +415,8 @@
   };
   await Promise.all(Array.from({length:Math.min(6,list.length)},worker));
   const failed=list.filter(s=>!state.assets.get(s.id)).length;
-  updateStatus('Ready · '+(list.length-failed)+' posters with covers'+(failed?' · '+failed+' skipped':'')+' · '+state.stories.length+' published stories');
+  const withoutDescriptions=list.filter(s=>state.assets.get(s.id)&&!s.excerpt?.trim()).length;
+  updateStatus('Ready · '+(list.length-failed)+' posters with covers'+(failed?' · '+failed+' skipped':'')+(withoutDescriptions?' · '+withoutDescriptions+' descriptions unavailable':'')+' · '+state.stories.length+' published stories');
   yearPosterCache=null;yearPosterKey='';renderAt(state.progress);
  }
  function play(){
@@ -423,6 +442,14 @@
    // Finish any pending cover requests before freezing the export timeline.
    const pending=candidates.map(story=>state.assetPromises.get(story.id)).filter(Boolean);
    if(pending.length)await Promise.allSettled(pending);
+   const excerptsMissing=candidates.filter(story=>!story.excerpt?.trim());
+   if(excerptsMissing.length){
+    updateStatus('Recovering '+excerptsMissing.length+' story descriptions…');
+    let cursor=0;
+    await Promise.all(Array.from({length:Math.min(3,excerptsMissing.length)},async()=>{
+     while(cursor<excerptsMissing.length)await fetchExcerpt(excerptsMissing[cursor++]);
+    }));
+   }
    await document.fonts.ready;
    const selected=renderableStories();
    if(!selected.length)throw Error('No stories with loadable cover images are available for this export.');
