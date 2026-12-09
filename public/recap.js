@@ -191,8 +191,10 @@
           y:from.y+(to.y-from.y)*progress+Math.cos(t*.31+i*.8)*drift-(h-from.h)/2,
           w,h,angle:from.angle+(to.angle-from.angle)*progress};
  }
+ // Only decoded covers appear in the film. Missing or failed media never creates a blank card.
+ function renderableStories(){return ordered().filter(story=>!!state.assets.get(story.id)).slice(0,state.density);}
  function sceneCards(t,mode){
-  const list=ordered().slice(0,state.density);
+  const list=renderableStories();
   if(!list.length)return;
   const count=sceneCount(list,mode);
   const orderedCards=list.slice(0,count);
@@ -206,7 +208,7 @@
  // The archive is one continuous field: every selected story keeps its identity
  // and scrolls through the 40-second film without swapping or fading.
  function archiveCards(t){
-  const list=ordered().slice(0,state.density);if(!list.length)return;
+  const list=renderableStories();if(!list.length)return;
   const cols=Math.max(2,Math.ceil(2+state.densityPct/17));
   const areaWidth=W-140,baseWidth=areaWidth/cols;
   const cardWidth=baseWidth*state.sizePct/100;
@@ -267,25 +269,23 @@
   return c;
  }
  function yearMosaic(t){
-  const list=ordered().slice(0,state.density);if(!list.length)return;
-  const mix=ease(clamp((t-17)/16,0,1));
-  // Form the year using a complete tile field, with a continuous scale transition.
-  // The source collage is still present until the mosaic fully resolves.
-  const count=sceneCount(list,'grid');
-  const scale=1+(1-mix)*.23;
-  ctx.save();ctx.globalAlpha=1-mix;
-  list.slice(0,count).forEach((story,i)=>{
-   const p=shufflePlacement(i,count,t,'grid');
-   card(story,p.x,p.y,p.w*scale,p.h*scale,p.angle,1,t,i);
-  });
+  const list=renderableStories();
+  if(!list.length)return;
+  // Separate scenes rather than alpha-blending two complete compositions.
+  // A crisp travelling wipe replaces the collage with the 2026 mosaic.
+  const wipe=ease(clamp((t-21)/7,0,1));
+  if(wipe<1)sceneCards(t,'grid');
+  if(wipe<=0)return;
+  const poster=yearPoster(list);
+  ctx.save();
+  const revealWidth=W*wipe;
+  ctx.beginPath();ctx.rect(0,0,revealWidth,H);ctx.clip();
+  // Paint out every previous card under the reveal, so there is no overlap.
+  const base=state.palette==='cream'?'#d7d0c3':state.palette==='red'?'#381a19':state.palette==='ocean'?'#0d2028':'#101416';
+  ctx.fillStyle=base;ctx.fillRect(0,0,W,H);
+  const zoom=1+(1-wipe)*.18,w=980*zoom,h=515*zoom;
+  ctx.drawImage(poster,(W-w)/2,(H-h)/2,w,h);
   ctx.restore();
-  if(mix>0){
-   const poster=yearPoster(list);
-   ctx.save();ctx.globalAlpha=mix;
-   const shrink=1+(1-mix)*.35,width=980*shrink,height=515*shrink;
-   ctx.drawImage(poster,(W-width)/2,(H-height)/2,width,height);
-   ctx.restore();
-  }
  }
  function frame(t){
   settings();ctx.save();const {fg}=backdrop();
@@ -316,7 +316,7 @@
     all.push(...(data.articles||[]));
     cursor=data.nextCursor||'';
    }while(cursor);
-   state.stories=all.filter(a=>scope==='all'||a.date.startsWith('2026')).sort((a,b)=>a.date.localeCompare(b.date));
+   state.stories=all.filter(a=>a.hasCover!==false&&a.image&&(scope==='all'||a.date.startsWith('2026'))).sort((a,b)=>a.date.localeCompare(b.date));
    if(!state.stories.length)throw Error('No eligible published stories found.');
    yearPosterCache=null;yearPosterKey='';
    renderAt(state.progress);
@@ -389,7 +389,7 @@
     done++;
     if(done%4===0||done===list.length){
      const failed=list.slice(0,next).filter(s=>state.assets.get(s.id)===null).length;
-     updateStatus('Prepared '+done+'/'+list.length+' stories'+(failed?' · '+failed+' unavailable covers':''));
+     updateStatus('Prepared '+done+'/'+list.length+' stories'+(failed?' · '+failed+' skipped (no usable cover)':''));
      renderAt(state.progress);
      await new Promise(resolve=>setTimeout(resolve,0));
     }
@@ -397,7 +397,7 @@
   };
   await Promise.all(Array.from({length:Math.min(6,list.length)},worker));
   const failed=list.filter(s=>!state.assets.get(s.id)).length;
-  updateStatus('Ready · '+state.stories.length+' stories'+(failed?' · '+failed+' missing covers (retry by reopening)':''));
+  updateStatus('Ready · '+(list.length-failed)+' posters with covers'+(failed?' · '+failed+' skipped':'')+' · '+state.stories.length+' published stories');
   yearPosterCache=null;yearPosterKey='';renderAt(state.progress);
  }
  function play(){
@@ -418,13 +418,16 @@
   try{
    if(state.dataLoading)await state.dataLoading;
    settings();
-   const selected=ordered().slice(0,state.density);
-   if(!selected.length)throw Error('Load stories first.');
-   const missing=selected.filter(story=>!state.assets.get(story.id));
-   if(missing.length){updateStatus('Retrying '+missing.length+' covers before export…');await preload();}
+   const candidates=ordered().slice(0,state.density);
+   if(!candidates.length)throw Error('Load stories first.');
+   // Finish any pending cover requests before freezing the export timeline.
+   const pending=candidates.map(story=>state.assetPromises.get(story.id)).filter(Boolean);
+   if(pending.length)await Promise.allSettled(pending);
    await document.fonts.ready;
-   const failed=selected.filter(story=>!state.assets.get(story.id));
-   if(failed.length)throw Error(failed.length+' covers remain unavailable. Reopen studio to retry before export.');
+   const selected=renderableStories();
+   if(!selected.length)throw Error('No stories with loadable cover images are available for this export.');
+   const skipped=candidates.length-selected.length;
+   if(skipped)updateStatus('Skipping '+skipped+' stories without loadable covers.');
    if(state.playing)play();
    const fps=state.fps,total=DURATION*fps,config={codec:'avc1.420028',width:W,height:H,bitrate:state.bitrate*1000000,framerate:fps,avc:{format:'avc'}};
    if(!(await VideoEncoder.isConfigSupported(config)).supported)throw Error('The browser cannot encode 1080×1350 H.264 with these settings.');
