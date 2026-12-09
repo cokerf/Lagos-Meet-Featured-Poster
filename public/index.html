@@ -21,12 +21,16 @@
   </div>
   <aside class="recap-settings">
    
-   <label>Layout preset<select id="recapLayout"><option value="mosaic">Mosaic → 2026</option><option value="year">Stories form 2026</option><option value="scatter">Editorial scatter</option><option value="grid">Modular collage</option><option value="timeline">Chronological ribbon</option></select></label>
+   <label>Layout preset<select id="recapLayout"><option value="mosaic">Mosaic → 2026</option><option value="year">Stories form 2026</option><option value="scatter">Editorial scatter</option><option value="grid">Modular collage</option><option value="timeline">Chronological ribbon</option><option value="archive">Entire archive shuffle</option></select></label>
    <label>Motion<select id="recapMotion"><option value="fluid">Fluid</option><option value="gentle">Gentle drift</option><option value="dramatic">Expressive</option></select></label>
    <label>Story ordering<select id="recapOrder"><option value="chronological">January → December</option><option value="newest">Newest first</option><option value="shuffle">Deterministic shuffle</option></select></label>
    <label>Colour system<select id="recapPalette"><option value="dark">Editorial dark</option><option value="cream">Paper cream</option><option value="red">Lagos red</option><option value="ocean">Ocean</option></select></label>
-   <label>Story count<select id="recapCount"><option value="12">12</option><option value="24" selected>24</option><option value="36">36</option><option value="60">60</option><option value="100">100</option><option value="9999">All 2026 stories</option></select></label>
-   <div class="recap-duo"><label>Frame rate<select id="recapFps"><option value="24">24 fps</option><option value="30" selected>30 fps</option></select></label><label>Bitrate<select id="recapBitrate"><option value="6">6 Mbps</option><option value="8" selected>8 Mbps</option><option value="12">12 Mbps</option></select></label></div>
+   <label>Story pool<select id="recapCount"><option value="12">12</option><option value="24" selected>24</option><option value="36">36</option><option value="60">60</option><option value="100">100</option><option value="9999">All available stories</option></select></label>
+   <div class="recap-sliders">
+ <label>Scene density <output id="recapDensityValue">50%</output><input id="recapDensity" type="range" min="10" max="100" value="50" step="5"></label>
+ <label>Card size <output id="recapSizeValue">100%</output><input id="recapSize" type="range" min="50" max="180" value="100" step="5"></label>
+ <label>Spacing <output id="recapSpacingValue">100%</output><input id="recapSpacing" type="range" min="30" max="220" value="100" step="5"></label>
+ </div><div class="recap-duo"><label>Frame rate<select id="recapFps"><option value="24">24 fps</option><option value="30" selected>30 fps</option></select></label><label>Bitrate<select id="recapBitrate"><option value="6">6 Mbps</option><option value="8" selected>8 Mbps</option><option value="12">12 Mbps</option></select></label></div>
    <label>Paper grain<select id="recapGrain"><option value="0">Off</option><option value="1">Subtle</option><option value="2.5" selected>Balanced</option><option value="5">Visible</option></select></label>
    <div class="recap-export"><button type="button" id="recapExport">Export MP4</button><progress id="recapProgress" value="0" max="1" hidden></progress><p id="recapStatus" role="status" aria-live="polite"></p></div>
   </aside>
