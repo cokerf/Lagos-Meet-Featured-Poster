@@ -238,3 +238,10 @@ main{padding:24px 16px;min-height:100dvh;align-items:center}
 #recapStatus{font-size:11px;color:var(--muted);line-height:1.5;margin:0}
 #preferencesMenu #openRecap{width:100%;text-align:left;background:var(--accent);color:var(--accent-text);border-radius:10px}
 @media(max-width:840px){.recap-workspace{grid-template-columns:1fr}.recap-settings{width:min(100%,580px);margin:auto}#recapCanvas{width:min(100%,480px)}}
+
+/* Recap studio: quiet chrome; poster composition carries the branding. */
+#recapStudio .recap-top small{display:none}
+#recapStudio .recap-top h2{font-family:Editorial,Georgia,serif;font-weight:400;letter-spacing:-.035em}
+#recapStudio .recap-settings>p,#recapStudio .recap-export>strong{display:none}
+#recapStudio .recap-settings{gap:16px}
+#recapStudio .recap-export{border-top:0;padding-top:4px}
