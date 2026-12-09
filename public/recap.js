@@ -7,7 +7,7 @@
  const cardCache=new Map();
  let exportStories=null;
  function invalidateCards(){cardCache.clear();}
- const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:8,grain:0.025,progress:0,densityPct:50,sizePct:100,spacingPct:100,assetPromises:new Map(),dataScope:'2026',dataLoading:null,playing:false,exporting:false,raf:0,last:0,seed:2026};
+ const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:16,grain:0.025,progress:0,densityPct:50,sizePct:100,spacingPct:100,assetPromises:new Map(),dataScope:'2026',dataLoading:null,playing:false,exporting:false,raf:0,last:0,seed:2026};
  const slotMemo=new Map();
  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -493,6 +493,9 @@
    const skipped=candidates.length-selected.length;
    if(skipped)updateStatus('Skipping '+skipped+' stories without loadable covers.');
    if(state.playing)play();
+   // Do not let editing controls alter the scene while the encoder is active.
+   const controls=[...document.querySelectorAll('#recapStudio select, #recapStudio input, #recapStudio button')];
+   controls.forEach(control=>{if(control.id!=='recapExport')control.disabled=true;});
    // Freeze the exact stories and completed card artwork for the full timeline.
    exportStories=selected.slice();
    invalidateCards();
@@ -533,6 +536,7 @@
   finally{
    if(encoder&&encoder.state!=='closed')encoder.close();
    exportStories=null;
+   document.querySelectorAll('#recapStudio select, #recapStudio input, #recapStudio button').forEach(control=>control.disabled=false);
    state.exporting=false;byId('recapExport').disabled=false;setProgress(0);renderAt(state.progress);
   }
  }
@@ -574,5 +578,7 @@
   settings();await preload();renderAt(state.progress);
  });
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!byId('recapStudio').hidden)close();});
+ // A font swap after initial load must not leave poster textures in mixed fonts.
+ document.fonts.ready.then(()=>{if(!state.exporting){invalidateCards();renderAt(state.progress);}});
  renderAt(0);
 })();
