@@ -381,7 +381,7 @@
      if(!res.ok)throw new Error('Excerpt HTTP '+res.status);
      const data=await res.json();
      if(typeof data.excerpt!=='string')throw new Error('Invalid excerpt payload');
-     story.excerpt=data.excerpt.replace(/\\s+/g,' ').trim();
+     story.excerpt=data.excerpt.replace(/\s+/g,' ').trim();
      story.excerptError='';
      story.excerptSource=data.source||'';
      return;
