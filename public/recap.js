@@ -2,7 +2,11 @@
 (() => {
  const W=1080,H=1350,DURATION=40;
  const byId=id=>document.getElementById(id);
- const canvas=byId('recapCanvas'),ctx=canvas.getContext('2d',{alpha:false});
+ const canvas=byId('recapCanvas');
+ let ctx=canvas.getContext('2d',{alpha:false});
+ const cardCache=new Map();
+ let exportStories=null;
+ function invalidateCards(){cardCache.clear();}
  const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:8,grain:0.025,progress:0,densityPct:50,sizePct:100,spacingPct:100,assetPromises:new Map(),dataScope:'2026',dataLoading:null,playing:false,exporting:false,raf:0,last:0,seed:2026};
  const slotMemo=new Map();
  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
@@ -11,7 +15,7 @@
  const logoSrc=document.querySelector('.poster-brand img')?.src || '';
  const paperColour=()=>state.palette==='dark'?(byId('bgColor')?.value||'#163a4d'):( {cream:'#eee7d8',red:'#8f251c',ocean:'#173b49'}[state.palette]||'#163a4d');
  function ink(colour){const hex=colour.replace('#','');const v=[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722>.23?'#171717':'#fffaf1';}
- async function loadLogo(){if(!logoSrc)return;try{const img=new Image();img.crossOrigin='anonymous';img.src=logoSrc;await img.decode();state.logo=img;renderAt(state.progress);}catch{state.logo=null;}}
+ async function loadLogo(){if(!logoSrc)return;try{const img=new Image();img.crossOrigin='anonymous';img.src=logoSrc;await img.decode();state.logo=img;invalidateCards();renderAt(state.progress);}catch{state.logo=null;}}
 
 
  // Match each individual cover using the same saturation/lightness scoring used
@@ -67,7 +71,7 @@
   parts.forEach((line,i)=>c.fillText(line,x,y+i*lineHeight));
   return parts.length*lineHeight;
  }
- function card(story,x,y,w,h,angle=0,alpha=1,t=0,index=0){
+ function drawCardArtwork(story,x,y,w,h,angle=0,alpha=1,t=0,index=0){
   if(!story||w<14||h<18)return;
   const bg=storyColour(story),fg=ink(bg);
   // Design on a consistent proportional 4:5 grid instead of stacking variable
@@ -127,7 +131,7 @@
   const imageH=imageBottom-imageTop;
   roundedImage(ctx,state.assets.get(story.id),p,imageTop,innerW,imageH,w*.022,1.006+Math.sin(t*.46+index)*.006);
   // One inset-free, image-width text column. The clip keeps the footer intact.
-  const excerpt=story.excerpt||'';
+  const excerpt=story.excerpt?.trim()||'Discover the creative work and the story behind it on Lagos Meet.';
   if(excerpt){
    const available=excerptBottom-excerptTop;
    const bodySize=w*.036,lineHeight=bodySize*1.24;
@@ -138,6 +142,36 @@
    ctx.restore();
   }
   ctx.restore();ctx.restore();
+ }
+ // Paint each individual poster once at a crisp fixed resolution.
+ // The scrolling timeline only transforms this immutable texture: no per-frame
+ // text wrapping, font rasterization or changing image crops.
+ function getCardArtwork(story){
+  const cached=cardCache.get(story.id);
+  if(cached){cardCache.delete(story.id);cardCache.set(story.id,cached);return cached;}
+  const texture=document.createElement('canvas');
+  texture.width=480;texture.height=600;
+  const old=ctx;
+  try{
+   ctx=texture.getContext('2d',{alpha:true,desynchronized:false});
+   drawCardArtwork(story,0,0,texture.width,texture.height,0,1,0,0);
+  }finally{ctx=old;}
+  cardCache.set(story.id,texture);
+  // Prevent unlimited GPU/canvas memory use for full-year archives.
+  if(cardCache.size>120)cardCache.delete(cardCache.keys().next().value);
+  return texture;
+ }
+ function card(story,x,y,w,h,angle=0,alpha=1,t=0,index=0){
+  if(!story||w<14||h<18)return;
+  const artwork=getCardArtwork(story);
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.translate(x+w/2,y+h/2);
+  if(angle)ctx.rotate(angle);
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(artwork,-w/2,-h/2,w,h);
+  ctx.restore();
  }
  function backdrop(){
   const colour=paperColour(),fg=ink(colour);
@@ -192,7 +226,7 @@
           w,h,angle:from.angle+(to.angle-from.angle)*progress};
  }
  // Only decoded covers appear in the film. Missing or failed media never creates a blank card.
- function renderableStories(){return ordered().filter(story=>!!state.assets.get(story.id)).slice(0,state.density);}
+ function renderableStories(){return exportStories||ordered().filter(story=>!!state.assets.get(story.id)).slice(0,state.density);}
  function sceneCards(t,mode){
   const list=renderableStories();
   if(!list.length)return;
@@ -288,7 +322,7 @@
   ctx.restore();
  }
  function frame(t){
-  settings();ctx.save();const {fg}=backdrop();
+  if(!state.exporting)settings();ctx.save();const {fg}=backdrop();
   if(state.stories.length){
    if(state.layout==='year'||state.layout==='mosaic')yearMosaic(t);
    else if(state.layout==='archive')archiveCards(t);
@@ -316,6 +350,7 @@
     all.push(...(data.articles||[]));
     cursor=data.nextCursor||'';
    }while(cursor);
+   invalidateCards();
    state.stories=all.filter(a=>a.hasCover!==false&&a.image&&(scope==='all'||a.date.startsWith('2026'))).sort((a,b)=>a.date.localeCompare(b.date));
    if(!state.stories.length)throw Error('No eligible published stories found.');
    yearPosterCache=null;yearPosterKey='';
@@ -349,7 +384,7 @@
        const factor=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
        const c=document.createElement('canvas');c.width=Math.max(1,Math.round(video.videoWidth*factor));c.height=Math.max(1,Math.round(video.videoHeight*factor));
        c.getContext('2d').drawImage(video,0,0,c.width,c.height);
-       state.assets.set(story.id,c);state.colours.set(story.id,colourFromCover(c)||paperColour());
+       state.assets.set(story.id,c);state.colours.set(story.id,colourFromCover(c)||paperColour());cardCache.delete(story.id);
       }finally{video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
      }else if(mime.startsWith('image/')||blob.type.startsWith('image/')){
       const bitmap=await createImageBitmap(blob);
@@ -364,7 +399,7 @@
    }
    // Do not treat an unsuccessful cover as a permanent success; a later reload can retry.
    state.assets.set(story.id,null);
-   state.colours.set(story.id,paperColour());
+   state.colours.set(story.id,paperColour());cardCache.delete(story.id);
    story.coverError=error?.message||'Image unavailable';
   })();
   state.assetPromises.set(story.id,work);
@@ -382,6 +417,7 @@
      const data=await res.json();
      if(typeof data.excerpt!=='string')throw new Error('Invalid excerpt payload');
      story.excerpt=data.excerpt.replace(/\s+/g,' ').trim();
+     cardCache.delete(story.id);
      story.excerptError='';
      story.excerptSource=data.source||'';
      return;
@@ -391,6 +427,7 @@
     }
    }
    story.excerptError=error;
+   cardCache.delete(story.id);
   })();
   try{await story.excerptPromise;}
   finally{story.excerptPromise=null;}
@@ -506,7 +543,7 @@
  byId('recapExport').addEventListener('click',exportVideo);
  byId('recapScrub').addEventListener('input',e=>{if(state.playing)play();renderAt(Number(e.target.value));});
  for(const id of ['recapMotion','recapOrder','recapPalette','recapFps','recapBitrate','recapGrain']){
-  byId(id).addEventListener('change',()=>renderAt(state.progress));
+  byId(id).addEventListener('change',()=>{if(id==='recapPalette')invalidateCards();renderAt(state.progress);});
  }
  byId('recapLayout').addEventListener('change',async()=>{
   const archive=byId('recapLayout').value==='archive';
