@@ -56,8 +56,8 @@
    yy+=drawLines(ctx,story.title,p,yy,w-2*p,'600 '+titleSize+'px Inter,Arial,sans-serif',titleSize*1.15,compact?2:3,'#161716')+p*.5;
    const nameSize=compact?Math.max(12,w*.055):Math.min(21,w*.045);
    yy+=drawLines(ctx,story.creator||'Lagos Meet',p,yy,w-2*p,'600 '+nameSize+'px Inter,Arial,sans-serif',nameSize*1.2,2,'#8b382e')+p*.5;
-   if(!compact&&yy<h-32){
-    const bodySize=Math.min(18,Math.max(14,w*.033));
+   if(yy<h-20){
+    const bodySize=compact?Math.max(10,Math.min(12,w*.047)):Math.min(18,Math.max(14,w*.033));
     drawLines(ctx,story.excerpt||'',p,yy,w-2*p,'400 '+bodySize+'px Editorial,Georgia,serif',bodySize*1.33,Math.max(1,Math.floor((h-yy-p)/bodySize/1.33)),'#55534e');
    }
   }
@@ -203,11 +203,11 @@
     video.muted=true;video.playsInline=true;video.preload='auto';
     try{
      await new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(Error('Video decode failed'));video.src=url;video.load();});
-     const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;
-     c.getContext('2d').drawImage(video,0,0);state.assets.set(story.id,c);
+     const c=document.createElement('canvas');const factor=Math.min(1,900/Math.max(video.videoWidth,video.videoHeight));c.width=Math.max(1,Math.round(video.videoWidth*factor));c.height=Math.max(1,Math.round(video.videoHeight*factor));
+     c.getContext('2d').drawImage(video,0,0,c.width,c.height);state.assets.set(story.id,c);
     }finally{video.pause();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);}
    }else if(blob.type.startsWith('image/')){
-    const bitmap=await createImageBitmap(blob);state.assets.set(story.id,bitmap);
+    const bitmap=await createImageBitmap(blob);const factor=Math.min(1,900/Math.max(bitmap.width,bitmap.height));const scaled=document.createElement('canvas');scaled.width=Math.max(1,Math.round(bitmap.width*factor));scaled.height=Math.max(1,Math.round(bitmap.height*factor));scaled.getContext('2d').drawImage(bitmap,0,0,scaled.width,scaled.height);bitmap.close();state.assets.set(story.id,scaled);
    }
   }catch(error){state.assets.set(story.id,null);}
  }
@@ -224,7 +224,7 @@
   const worker=async()=>{
    while(next<list.length){
     const item=list[next++];
-    await Promise.all([prepareAsset(item),fetchExcerpt(item)]);
+    await Promise.all([state.assets.has(item.id)?Promise.resolve():prepareAsset(item),fetchExcerpt(item)]);
     done++;updateStatus('Prepared '+done+' / '+list.length+' covers and stories');
    }
   };
