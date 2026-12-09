@@ -114,8 +114,8 @@
   for(let attempt=0;attempt<18;attempt++){
    ctx.font=titleSize+'px Editorial,Georgia,serif';
    titleRows=lines(ctx,story.title,innerW,3);
-   const words=String(story.title||'').trim().split(/\\s+/).filter(Boolean).length;
-   const visible=titleRows.join(' ').replace(/…/g,'').split(/\\s+/).filter(Boolean).length;
+   const words=String(story.title||'').trim().split(/\s+/).filter(Boolean).length;
+   const visible=titleRows.join(' ').replace(/…/g,'').split(/\s+/).filter(Boolean).length;
    if(titleRows.length*titleSize*1.15<=titleHeight&&visible>=Math.min(words,5))break;
    titleSize*=.94;
   }
