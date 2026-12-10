@@ -7,7 +7,7 @@
  const cardCache=new Map();
  let exportStories=null;
  function invalidateCards(){cardCache.clear();}
- const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:16,grain:0.025,progress:0,densityPct:50,sizePct:100,spacingPct:100,assetPromises:new Map(),dataScope:'2026',dataLoading:null,playing:false,exporting:false,raf:0,last:0,seed:2026};
+ const state={logo:null,stories:[],assets:new Map(),colours:new Map(),layout:'mosaic',motion:'fluid',order:'chronological',palette:'dark',density:24,fps:30,bitrate:16,grain:0.025,progress:0,densityPct:50,sizePct:100,spacingPct:100,assetPromises:new Map(),dataScope:'2026',dataLoading:null,playing:false,exporting:false,raf:0,last:0,seed:2026,yearText:'2026',formationStart:18,formationDuration:13};
  const slotMemo=new Map();
  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -42,7 +42,7 @@
   return state.colours.get(story.id)||paperColour();
  }
  function hash(n){let x=(n+state.seed)|0;x=Math.imul(x^(x>>>16),0x7feb352d);x=Math.imul(x^(x>>>15),0x846ca68b);return ((x^(x>>>16))>>>0)/4294967296;}
- function settings(){state.layout=byId('recapLayout').value;state.motion=byId('recapMotion').value;state.order=byId('recapOrder').value;state.palette=byId('recapPalette').value;state.density=Number(byId('recapCount').value);state.fps=Number(byId('recapFps').value);state.bitrate=Number(byId('recapBitrate').value);state.grain=Number(byId('recapGrain').value)/100;state.densityPct=Number(byId('recapDensity').value);state.sizePct=Number(byId('recapSize').value);state.spacingPct=Number(byId('recapSpacing').value);}
+ function settings(){state.layout=byId('recapLayout').value;state.motion=byId('recapMotion').value;state.order=byId('recapOrder').value;state.palette=byId('recapPalette').value;state.density=Number(byId('recapCount').value);state.fps=Number(byId('recapFps').value);state.bitrate=Number(byId('recapBitrate').value);state.grain=Number(byId('recapGrain').value)/100;state.densityPct=Number(byId('recapDensity').value);state.sizePct=Number(byId('recapSize').value);state.spacingPct=Number(byId('recapSpacing').value);state.yearText=(byId('recapYearText').value||'2026').replace(/[^0-9A-Za-z ]/g,'').trim().toUpperCase().slice(0,8)||'2026';state.formationStart=Number(byId('recapFormStart').value);state.formationDuration=Number(byId('recapFormDuration').value);}
  function updateStatus(value){byId('recapStatus').textContent=value;}
  function setProgress(value){byId('recapProgress').value=value;byId('recapProgress').hidden=value<=0;}
  function roundRect(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r);}
@@ -262,64 +262,67 @@
    card(story,x-(w-cardWidth)/2,y-(h-cardHeight)/2,w,h,0,1,t,i);
   });
  }
- // Dense occupancy tiles reveal complete numerals, not only 48 sparsely-placed cards.
- let yearPointsCache=null,yearPosterCache=null,yearPosterKey='';
- function yearPoints(){
-  if(yearPointsCache)return yearPointsCache;
+ // The editorial cards themselves split and travel into a user-defined mask.
+ // No hard wipe and no second composited photo-grid scene.
+ let formationCache={key:'',points:[]};
+ function formationPoints(){
+  const word=state.yearText;
+  if(formationCache.key===word)return formationCache.points;
   const m=document.createElement('canvas');m.width=980;m.height=515;
   const c=m.getContext('2d',{willReadFrequently:true});
   c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';
-  c.font='900 392px Inter,Arial,sans-serif';c.fillText('2026',490,265,950);
-  const d=c.getImageData(0,0,980,515).data,points=[];
-  const cell=19;
-  for(let y=0;y<515-cell;y+=cell)for(let x=0;x<980-cell;x+=cell){
-   let hit=0;
-   for(let dy=4;dy<cell;dy+=5)for(let dx=4;dx<cell;dx+=5){
-    if(d[((y+dy)*980+x+dx)*4+3]>100)hit++;
+  c.font='900 386px Inter,Arial,sans-serif';c.fillText(word,490,257,950);
+  const data=c.getImageData(0,0,980,515).data;
+  const points=[],size=25;
+  for(let y=0;y<515-size;y+=size)for(let x=0;x<980-size;x+=size){
+   let hits=0;
+   for(let dy=4;dy<size;dy+=6)for(let dx=4;dx<size;dx+=6){
+    if(data[((y+dy)*980+x+dx)*4+3]>128)hits++;
    }
-   if(hit>=3)points.push({x,y});
+   if(hits>=4)points.push({x,y});
   }
-  yearPointsCache=points;
-  return points;
+  formationCache={key:word,points};return points;
  }
- function yearPoster(list){
-  const ids=list.map(x=>x.id).join('|');
-  if(yearPosterCache&&yearPosterKey===ids)return yearPosterCache;
-  const c=document.createElement('canvas');c.width=980;c.height=515;
-  const t=c.getContext('2d',{alpha:true});
-  const points=yearPoints(),size=19;
-  points.forEach((point,i)=>{
-   const story=list[i%list.length],img=state.assets.get(story.id);
-   const color=storyColour(story);
-   t.fillStyle=color;t.fillRect(point.x,point.y,size-1,size-1);
-   if(img?.width&&img?.height){
-    const aspect=Math.max(size/img.width,size/img.height);
-    t.save();t.beginPath();t.rect(point.x,point.y,size-1,size-1);t.clip();
-    t.drawImage(img,point.x+(size-img.width*aspect)/2,point.y+(size-img.height*aspect)/2,img.width*aspect,img.height*aspect);
-    t.restore();
+ function formationTile(story,x,y,w,h,blend){
+  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  if(blend<1){
+   ctx.globalAlpha=1-blend;
+   ctx.drawImage(getCardArtwork(story),x,y,w,h);
+  }
+  if(blend>0){
+   ctx.globalAlpha=blend;
+   const image=state.assets.get(story.id);
+   if(image){
+    const ratio=Math.max(w/image.width,h/image.height),dw=image.width*ratio,dh=image.height*ratio;
+    ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+    ctx.drawImage(image,x+(w-dw)/2,y+(h-dh)/2,dw,dh);ctx.restore();
+   }else{
+    ctx.fillStyle=storyColour(story);ctx.fillRect(x,y,w,h);
    }
-  });
-  yearPosterCache=c;yearPosterKey=ids;
-  return c;
+  }
+  ctx.restore();
  }
  function yearMosaic(t){
-  const list=renderableStories();
-  if(!list.length)return;
-  // Separate scenes rather than alpha-blending two complete compositions.
-  // A crisp travelling wipe replaces the collage with the 2026 mosaic.
-  const wipe=ease(clamp((t-21)/7,0,1));
-  if(wipe<1)sceneCards(t,'grid');
-  if(wipe<=0)return;
-  const poster=yearPoster(list);
-  ctx.save();
-  const revealWidth=W*wipe;
-  ctx.beginPath();ctx.rect(0,0,revealWidth,H);ctx.clip();
-  // Paint out every previous card under the reveal, so there is no overlap.
-  const base=state.palette==='cream'?'#d7d0c3':state.palette==='red'?'#381a19':state.palette==='ocean'?'#0d2028':'#101416';
-  ctx.fillStyle=base;ctx.fillRect(0,0,W,H);
-  const zoom=1+(1-wipe)*.18,w=980*zoom,h=515*zoom;
-  ctx.drawImage(poster,(W-w)/2,(H-h)/2,w,h);
-  ctx.restore();
+  const list=renderableStories();if(!list.length)return;
+  const count=sceneCount(list,'grid'),originals=list.slice(0,count);
+  const start=state.formationStart,duration=state.formationDuration;
+  if(t<=start){sceneCards(t,'grid');return;}
+  const progress=ease(clamp((t-start)/duration,0,1));
+  const photoBlend=ease(clamp((progress-.53)/.47,0,1));
+  const points=formationPoints();
+  if(!points.length){sceneCards(t,'grid');return;}
+  for(let i=0;i<points.length;i++){
+   const originIndex=i%count,story=originals[originIndex];
+   const source=shufflePlacement(originIndex,count,start,'grid');
+   const point=points[i],tx=50+point.x,ty=420+point.y;
+   const delay=i>=count?Math.min(.14,Math.floor(i/count)*.018):0;
+   const move=ease(clamp((progress-delay)/(1-delay),0,1));
+   const w=source.w+(24-source.w)*move,h=source.h+(24-source.h)*move;
+   const x=source.x+(tx-source.x)*move,y=source.y+(ty-source.y)*move;
+   const angle=source.angle*(1-move);
+   ctx.save();ctx.translate(x+w/2,y+h/2);if(angle)ctx.rotate(angle);
+   formationTile(story,-w/2,-h/2,w,h,photoBlend);ctx.restore();
+  }
  }
  function frame(t){
   if(!state.exporting)settings();ctx.save();const {fg}=backdrop();
@@ -561,13 +564,18 @@
  for(const id of ['recapMotion','recapOrder','recapPalette','recapFps','recapBitrate','recapGrain']){
   byId(id).addEventListener('change',()=>{if(id==='recapPalette')invalidateCards();renderAt(state.progress);});
  }
- byId('recapLayout').addEventListener('change',async()=>{
-  const archive=byId('recapLayout').value==='archive';
-  const scope=archive?'all':'2026';
-  if(scope!==state.dataScope){
-   try{await fetchStories(scope);}catch(e){updateStatus(e.message);}
-  }else renderAt(state.progress);
+ byId('recapLayout').addEventListener('change',()=>renderAt(state.progress));
+ byId('recapSource').addEventListener('change',async()=>{
+  try{await fetchStories(byId('recapSource').value);}catch(e){updateStatus(e.message);}
  });
+ const yearControls=byId('recapYearControls');
+ for(const id of ['recapYearText','recapFormStart','recapFormDuration']){
+  byId(id).addEventListener(id==='recapYearText'?'input':'input',()=>{
+   byId('recapFormStartValue').textContent=byId('recapFormStart').value+'s';
+   byId('recapFormDurationValue').textContent=byId('recapFormDuration').value+'s';
+   formationCache.key='';renderAt(state.progress);
+  });
+ }
  for(const [id,output] of [['recapDensity','recapDensityValue'],['recapSize','recapSizeValue'],['recapSpacing','recapSpacingValue']]){
   byId(id).addEventListener('input',()=>{
    byId(output).textContent=byId(id).value+'%';
