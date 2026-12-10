@@ -25,7 +25,7 @@ test('API screens rows, passes cursor and never returns private properties or si
  const original=globalThis.fetch;process.env.NOTION_TOKEN='test';process.env.NOTION_DATA_SOURCE_ID='source';
  const valid=page();valid.properties.Email={email:'private@example.com'};const draft=page();draft.properties.Status.status.name='Draft';
  globalThis.fetch=async(url,options)=>{assert.ok(url.endsWith('/data_sources/source/query'));assert.equal(JSON.parse(options.body).start_cursor,'next');return Response.json({results:[valid,draft],has_more:true,next_cursor:'more'});};
- try{const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?cursor=next'));const data=await response.json();assert.equal(data.articles.length,1);assert.equal(data.nextCursor,'more');assert.equal(data.articles[0].creator,'Success Aroyameh');assert.deepEqual(Object.keys(data.articles[0]),['id','title','creator','date','image']);assert.ok(!JSON.stringify(data).includes('private@example.com'));assert.ok(!JSON.stringify(data).includes('amazonaws'));}
+ try{const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?cursor=next'));const data=await response.json();assert.equal(data.articles.length,1);assert.equal(data.nextCursor,'more');assert.equal(data.articles[0].creator,'Success Aroyameh');assert.deepEqual(Object.keys(data.articles[0]),['id','title','creator','date','image','sanityArticle']);assert.ok(!JSON.stringify(data).includes('private@example.com'));assert.ok(!JSON.stringify(data).includes('amazonaws'));}
  finally{globalThis.fetch=original;delete process.env.NOTION_TOKEN;delete process.env.NOTION_DATA_SOURCE_ID;}
 });
 
@@ -80,5 +80,30 @@ test('recap article feed uses the story description property when Excerpt is mis
   globalThis.fetch=original;
   if(prevToken===undefined)delete process.env.NOTION_TOKEN;else process.env.NOTION_TOKEN=prevToken;
   if(prevSource===undefined)delete process.env.NOTION_DATA_SOURCE_ID;else process.env.NOTION_DATA_SOURCE_ID=prevSource;
+ }
+});
+
+test('all-editorial feed includes published Sanity-tagged stories and identifies their origin',async()=>{
+ const previous=globalThis.fetch;
+ const token=process.env.NOTION_TOKEN,source=process.env.NOTION_DATA_SOURCE_ID;
+ process.env.NOTION_TOKEN='test';process.env.NOTION_DATA_SOURCE_ID='source';
+ const sanity=page();sanity.properties['Sanity Article']={checkbox:true};
+ const regular=page();regular.id='fedcba98-1234-1234-1234-123456789012';
+ regular.properties['Sanity Article']={checkbox:false};
+ globalThis.fetch=async(url,options)=>{
+  const request=JSON.parse(options.body);
+  assert.deepEqual(request.filter,{property:'Date of Publication',date:{is_not_empty:true}});
+  return Response.json({results:[sanity,regular],has_more:false,next_cursor:null});
+ };
+ try{
+  const response=await articlesHandler(new Request('https://example.com/.netlify/functions/articles?archive=1'));
+  assert.equal(response.status,200);
+  const result=await response.json();
+  assert.equal(result.articles.length,2);
+  assert.deepEqual(result.articles.map(article=>article.sanityArticle),[true,false]);
+ }finally{
+  globalThis.fetch=previous;
+  if(token===undefined)delete process.env.NOTION_TOKEN;else process.env.NOTION_TOKEN=token;
+  if(source===undefined)delete process.env.NOTION_DATA_SOURCE_ID;else process.env.NOTION_DATA_SOURCE_ID=source;
  }
 });
