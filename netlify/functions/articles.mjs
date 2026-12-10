@@ -16,6 +16,7 @@ export default async request => {
     return json({articles:data.results.filter(p => eligible(p)).map(p => ({
       id:p.id, title:text(p.properties[fields.title]), creator:text(p.properties["Creator's Name"]), date:p.properties[fields.date].date.start,
       image:`/.netlify/functions/image?id=${encodeURIComponent(p.id)}`,
+      sanityArticle: Boolean(p.properties['Sanity Article']?.checkbox),
       ...((year||new URL(request.url).searchParams.get('archive')==='1') ? {excerpt: propertyDescription(p.properties)} : {})
     })), nextCursor:data.has_more ? data.next_cursor : null});
   } catch(e) { return json({error:e.message},502); }
