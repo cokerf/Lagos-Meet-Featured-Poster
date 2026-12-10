@@ -356,7 +356,7 @@
    invalidateCards();
    state.stories=all.filter(a=>a.hasCover!==false&&a.image&&(scope==='all'||a.date.startsWith('2026'))).sort((a,b)=>a.date.localeCompare(b.date));
    if(!state.stories.length)throw Error('No eligible published stories found.');
-   yearPosterCache=null;yearPosterKey='';
+   
    renderAt(state.progress);
    await preload();
   })();
@@ -396,7 +396,7 @@
       c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);bitmap.close();
       state.assets.set(story.id,c);state.colours.set(story.id,colourFromCover(c)||paperColour());
      }else throw Error('Unsupported cover format '+mime);
-     yearPosterCache=null;yearPosterKey='';
+     
      return;
     }catch(e){error=e;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,300*(attempt+1)));}
    }
@@ -457,7 +457,7 @@
   const failed=list.filter(s=>!state.assets.get(s.id)).length;
   const withoutDescriptions=list.filter(s=>state.assets.get(s.id)&&!s.excerpt?.trim()).length;
   updateStatus('Ready · '+(list.length-failed)+' posters with covers'+(failed?' · '+failed+' skipped':'')+(withoutDescriptions?' · '+withoutDescriptions+' descriptions unavailable':'')+' · '+state.stories.length+' published stories');
-  yearPosterCache=null;yearPosterKey='';renderAt(state.progress);
+  renderAt(state.progress);
  }
  function play(){
   if(state.playing){state.playing=false;cancelAnimationFrame(state.raf);byId('recapPlay').textContent='Play';return;}
@@ -584,7 +584,7 @@
  for(const [id,output] of [['recapDensity','recapDensityValue'],['recapSize','recapSizeValue'],['recapSpacing','recapSpacingValue']]){
   byId(id).addEventListener('input',()=>{
    byId(output).textContent=byId(id).value+'%';
-   yearPosterCache=null;renderAt(state.progress);
+   renderAt(state.progress);
   });
  }
  byId('recapCount').addEventListener('change',async()=>{
