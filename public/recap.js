@@ -158,7 +158,7 @@
   }finally{ctx=old;}
   cardCache.set(story.id,texture);
   // Prevent unlimited GPU/canvas memory use for full-year archives.
-  if(cardCache.size>120)cardCache.delete(cardCache.keys().next().value);
+  if(cardCache.size>Math.max(120,Math.min(240,state.density)))cardCache.delete(cardCache.keys().next().value);
   return texture;
  }
  function card(story,x,y,w,h,angle=0,alpha=1,t=0,index=0){
@@ -548,7 +548,7 @@
   document.body.classList.add('recap-active');
   if(typeof closePreferences==='function')closePreferences();
   renderAt(state.progress);
-  if(!state.stories.length)fetchStories().catch(e=>updateStatus(e.message));
+  if(!state.stories.length)fetchStories(byId('recapSource').value).catch(e=>updateStatus(e.message));
  if(!state.logo)loadLogo();
  }
  function close(){
@@ -564,11 +564,13 @@
  for(const id of ['recapMotion','recapOrder','recapPalette','recapFps','recapBitrate','recapGrain']){
   byId(id).addEventListener('change',()=>{if(id==='recapPalette')invalidateCards();renderAt(state.progress);});
  }
- byId('recapLayout').addEventListener('change',()=>renderAt(state.progress));
+ byId('recapLayout').addEventListener('change',()=>{syncYearControls();renderAt(state.progress);});
  byId('recapSource').addEventListener('change',async()=>{
   try{await fetchStories(byId('recapSource').value);}catch(e){updateStatus(e.message);}
  });
  const yearControls=byId('recapYearControls');
+ function syncYearControls(){yearControls.hidden=!['year','mosaic'].includes(byId('recapLayout').value);}
+ syncYearControls();
  for(const id of ['recapYearText','recapFormStart','recapFormDuration']){
   byId(id).addEventListener(id==='recapYearText'?'input':'input',()=>{
    byId('recapFormStartValue').textContent=byId('recapFormStart').value+'s';
