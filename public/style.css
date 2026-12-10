@@ -247,3 +247,10 @@ main{padding:24px 16px;min-height:100dvh;align-items:center}
 #recapStudio .recap-export{border-top:0;padding-top:4px}
 
 .recap-sliders{display:grid;gap:13px}.recap-sliders label{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center}.recap-sliders output{font-variant-numeric:tabular-nums;font-size:11px;font-weight:400;opacity:.75}.recap-sliders input{grid-column:1/-1;width:100%;accent-color:currentColor;margin:3px 0 0}.recap-settings select{min-height:38px}
+
+/* Year/word formation controls, shown only when the selected layout uses a type mask. */
+#recapYearControls[hidden]{display:none!important}
+.recap-year-controls{display:grid;gap:13px;padding:14px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.recap-year-controls input[type=text]{box-sizing:border-box;width:100%;background:var(--field);color:var(--app-text);border:1px solid var(--border);border-radius:10px;min-height:42px;padding:10px;font-family:Editorial,Georgia,serif;font-size:22px;letter-spacing:.02em}
+.recap-year-controls input[type=range]{width:100%;accent-color:currentColor}
+.recap-year-controls output{font-size:11px;font-weight:400;opacity:.7}
