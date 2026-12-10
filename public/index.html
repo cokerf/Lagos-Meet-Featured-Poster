@@ -21,7 +21,9 @@
   </div>
   <aside class="recap-settings">
    
-   <label>Layout preset<select id="recapLayout"><option value="mosaic">Mosaic → 2026</option><option value="year">Stories form 2026</option><option value="scatter">Editorial scatter</option><option value="grid">Modular collage</option><option value="timeline">Chronological ribbon</option><option value="archive">Entire archive shuffle</option></select></label>
+   <label>Layout preset<select id="recapLayout"><option value="mosaic">Mosaic → year</option><option value="year">Stories form year</option><option value="scatter">Editorial scatter</option><option value="grid">Modular collage</option><option value="timeline">Chronological ribbon</option><option value="archive">Entire archive shuffle</option></select></label>
+   <div id="recapYearControls" class="recap-year-controls"><label>Year / text to form<input id="recapYearText" type="text" maxlength="8" value="2026" spellcheck="false" aria-label="Year or word formed by the posters"></label><div class="recap-duo"><label>Formation begins <output id="recapFormStartValue">18s</output><input id="recapFormStart" type="range" min="8" max="28" step="1" value="18"></label><label>Formation duration <output id="recapFormDurationValue">13s</output><input id="recapFormDuration" type="range" min="6" max="18" step="1" value="13"></label></div></div>
+   <label>Editorial source<select id="recapSource"><option value="2026">Published 2026 stories</option><option value="all">All editorial stories (including Sanity)</option></select></label>
    <label>Motion<select id="recapMotion"><option value="fluid">Fluid</option><option value="gentle">Gentle drift</option><option value="dramatic">Expressive</option></select></label>
    <label>Story ordering<select id="recapOrder"><option value="chronological">January → December</option><option value="newest">Newest first</option><option value="shuffle">Deterministic shuffle</option></select></label>
    <label>Colour system<select id="recapPalette"><option value="dark">Editorial dark</option><option value="cream">Paper cream</option><option value="red">Lagos red</option><option value="ocean">Ocean</option></select></label>
