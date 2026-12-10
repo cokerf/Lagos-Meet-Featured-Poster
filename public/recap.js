@@ -283,21 +283,21 @@
   }
   formationCache={key:word,points};return points;
  }
- function formationTile(story,x,y,w,h,blend){
+ function formationTile(cardStory,photoStory,x,y,w,h,blend){
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   if(blend<1){
    ctx.globalAlpha=1-blend;
-   ctx.drawImage(getCardArtwork(story),x,y,w,h);
+   ctx.drawImage(getCardArtwork(cardStory),x,y,w,h);
   }
   if(blend>0){
    ctx.globalAlpha=blend;
-   const image=state.assets.get(story.id);
+   const image=state.assets.get(photoStory.id);
    if(image){
     const ratio=Math.max(w/image.width,h/image.height),dw=image.width*ratio,dh=image.height*ratio;
     ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
     ctx.drawImage(image,x+(w-dw)/2,y+(h-dh)/2,dw,dh);ctx.restore();
    }else{
-    ctx.fillStyle=storyColour(story);ctx.fillRect(x,y,w,h);
+    ctx.fillStyle=storyColour(photoStory);ctx.fillRect(x,y,w,h);
    }
   }
   ctx.restore();
@@ -312,7 +312,7 @@
   const points=formationPoints();
   if(!points.length){sceneCards(t,'grid');return;}
   for(let i=0;i<points.length;i++){
-   const originIndex=i%count,story=list[i%list.length];
+   const originIndex=i%count,cardStory=originals[originIndex],photoStory=list[i%list.length];
    const source=shufflePlacement(originIndex,count,start,'grid');
    const point=points[i],tx=50+point.x,ty=420+point.y;
    const delay=i>=count?Math.min(.14,Math.floor(i/count)*.018):0;
@@ -321,7 +321,7 @@
    const x=source.x+(tx-source.x)*move,y=source.y+(ty-source.y)*move;
    const angle=source.angle*(1-move);
    ctx.save();ctx.translate(x+w/2,y+h/2);if(angle)ctx.rotate(angle);
-   formationTile(story,-w/2,-h/2,w,h,photoBlend);ctx.restore();
+   formationTile(cardStory,photoStory,-w/2,-h/2,w,h,photoBlend);ctx.restore();
   }
  }
  function frame(t){
