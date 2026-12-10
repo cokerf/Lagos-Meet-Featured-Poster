@@ -312,7 +312,7 @@
   const points=formationPoints();
   if(!points.length){sceneCards(t,'grid');return;}
   for(let i=0;i<points.length;i++){
-   const originIndex=i%count,story=originals[originIndex];
+   const originIndex=i%count,story=list[i%list.length];
    const source=shufflePlacement(originIndex,count,start,'grid');
    const point=points[i],tx=50+point.x,ty=420+point.y;
    const delay=i>=count?Math.min(.14,Math.floor(i/count)*.018):0;
@@ -566,6 +566,9 @@
  }
  byId('recapLayout').addEventListener('change',()=>{syncYearControls();renderAt(state.progress);});
  byId('recapSource').addEventListener('change',async()=>{
+  // Opting into all editorials should mean the complete eligible archive by default.
+  if(byId('recapSource').value==='all')byId('recapCount').value='9999';
+  settings();
   try{await fetchStories(byId('recapSource').value);}catch(e){updateStatus(e.message);}
  });
  const yearControls=byId('recapYearControls');
